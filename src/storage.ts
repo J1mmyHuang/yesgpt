@@ -1,5 +1,5 @@
 import { repairParagraphs, support } from './engine/context'
-import { MODELS } from './engine/library'
+import { MODELS, findModel } from './engine/library'
 import type { Chat, ChatMessage, ModelId, Theme } from './types'
 
 export const uid = () => crypto.randomUUID?.() ?? Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)
@@ -10,7 +10,7 @@ export function save(key:string,value:string){
   try { localStorage.setItem('yesgpt-'+key,value) } catch { /* Preferences can stay in React state. */ }
 }
 export function loadModel():ModelId {
-  return MODELS.find(m=>m.id===pref('model'))?.id ?? MODELS[0].id
+  return findModel(pref('model'))?.id ?? MODELS[0].id
 }
 export function loadTheme():Theme {
   const v=pref('theme')

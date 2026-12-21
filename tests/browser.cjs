@@ -87,7 +87,10 @@ async function test(){
    const [exportFile]=await Promise.all([p.waitForEvent('download'),p.click('dialog .solid')])
    const data=require('node:fs').readFileSync(await exportFile.path(),'utf8')
    assert(!data.includes('temp-private')&&!data.includes('temp-draft'))
-   await p.keyboard.press('Escape')
+   assert(JSON.parse(data).some(c=>c.title==='第二条'),'regular chat retained in export')
+   await p.click('dialog [aria-label="关闭"]')
+   await p.waitForSelector('dialog',{state:'detached'})
+   await side(p)
    await p.locator('.chat-item-main').filter({hasText:'第二条'}).click()
    assert.equal(await p.inputValue('.composer textarea'),'草稿B')
    assert.equal(await p.locator('.temporary').count(),0)
@@ -143,10 +146,14 @@ async function test(){
   const l=await open(legacy,()=>{
     if(sessionStorage.getItem('once'))return
     sessionStorage.setItem('once','1')
+    localStorage.setItem('yesgpt-model','yes-thinking')
     localStorage.setItem('yesgpt-chats',JSON.stringify([{id:'saved',title:'Saved conversation',createdAt:1,updatedAt:3,model:'yesgpt-mini',messages:[
-      {id:'p',role:'user',content:'First',createdAt:2},{id:'a',role:'assistant',content:'Hello',createdAt:3}]}]))
+      {id:'p',role:'user',content:'First',createdAt:2},{id:'a',role:'assistant',model:'yes-thinking',content:'Hello',createdAt:3}]}]))
   })
   assert.equal(await l.locator('.md').innerText(),'Hello')
+  assert.match(await l.innerText('.model-tag'),/High/)
+  assert.match(await l.innerText('.assistant .actions small'),/High/)
+  assert.equal(await l.evaluate(()=>localStorage.getItem('yesgpt-model')),'yes-high')
   await l.fill('textarea','Draft after refresh')
   await l.waitForTimeout(100)
   await l.reload()

@@ -8,7 +8,7 @@ import { Mark } from './Mark'
 import type { ReactNode } from 'react'
 import { generateReply, thumbsDownMessage } from './engine/generate'
 import { counterFor, support } from './engine/context'
-import { MODELS, STARTERS } from './engine/library'
+import { MODELS, STARTERS, findModel } from './engine/library'
 import { Markdown } from './markdown'
 import { Card } from './Card'
 import { getSnapshot, subscribe, persist, clearSaved, loadModel, loadTheme, pref, save, uid } from './storage'
@@ -16,7 +16,7 @@ import type { Chat, ChatMessage, ModelId, Lang } from './types'
 
 const narrow=()=>window.innerWidth<1024
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
-const modelName=(id:ModelId)=>MODELS.find(m=>m.id===id)?.name??'YesGPT'
+const modelName=(id:ModelId)=>findModel(id)?.name??'YesGPT'
 const fresh=(model:ModelId,temporary=false):Chat=>({
   id:uid(),title:'',createdAt:Date.now(),updatedAt:Date.now(),model,messages:[],temporary
 })
@@ -309,7 +309,7 @@ export default function App(){
     const safe=!!support(prompt,lang)
     const user:ChatMessage=retry?{...base.at(-1)!}:{role:'user',id:uid(),createdAt:Date.now(),content:prompt,sensitive:safe}
     if(user?.role!=='user')return
-    const chosenModel=MODELS.find(m=>m.id===old?.model)?.id??selectedModel
+    const chosenModel=findModel(old?.model)?.id??selectedModel
     const history=(retry?base.slice(0,-1):base).filter(m=>m.role==='user').map(m=>m.content)
     const result=generateReply({prompt,model:chosenModel,turn:history.length+1,previousPrompt:history.at(-1),
       history,lastReply:old?.content??latest?.content,locale:lang,

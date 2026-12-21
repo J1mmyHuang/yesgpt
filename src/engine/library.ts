@@ -36,6 +36,12 @@ export const MODELS = [
   },
 ]
 
+// Resolve previous model IDs when opening saved preferences or replaying a turn.
+export function findModel(id?:string|null) {
+  const current=id==='yes-thinking'?'yes-high':id
+  return MODELS.find(item=>item.id===current)
+}
+
 export const STARTERS = [
   {
     id: 'meet+', reverse: 'meet-',

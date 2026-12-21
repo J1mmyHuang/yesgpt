@@ -393,6 +393,8 @@ async function test(){
     assert(fast.x<rail.x+rail.width/2&&fast.y<y)
     await ui.click('.fast')
     assert.equal(await ui.getAttribute('.fast','aria-pressed'),'true')
+    await ui.waitForTimeout(100)
+    assert(Math.abs((await ui.locator('.effort-marks').boundingBox()).x-rail.x)<1,'Fast keeps the track still')
     await at(1)
     await expectModel('Instant')
     assert.equal(await ui.innerText('.effort-toast'),'你选这个 effort 也没用')

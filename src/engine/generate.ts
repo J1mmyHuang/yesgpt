@@ -21,8 +21,8 @@ const ARCHETYPE_ORDER: Archetype[] = ['hype', 'masterplan', 'stall', 'throwback'
 
 function thinkSecondsFor(model: GenerateInput['model'], seed: number): number {
   if (model === 'yes-instant') return 0
-  if (model === 'yes-thinking') return 4
-  if (model === 'yes-pro') return 6
+  if (model === 'yes-thinking') return 4 + seed % 3
+  if (model === 'yes-pro') return 8 + seed % 5
   if (model === 'yesgpt-mini') return 1 + (seed % 2)
   if (model === 'yesgpt-o3') return 5 + (seed % 4)
   return 3 + (seed % 3)

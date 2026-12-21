@@ -1,5 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
+import { Picker } from './Picker'
+import { LiveThought } from './LiveThought'
+import { suggestions, parseCommand } from './commands'
 import { Mark } from './Mark'
 import type { ReactNode } from 'react'
 import { generateReply, thumbsDownMessage } from './engine/generate'
@@ -33,7 +36,7 @@ function Dialog({title,close,children,zh}:{title:string,close:()=>void,children:
     </div>
   </dialog>
 }
-type Run={chat:Chat,user:ChatMessage,old?:ChatMessage,model:ModelId,thinking:string,partial:string,abort:AbortController,started:number}
+type Run={chat:Chat,user:ChatMessage,old?:ChatMessage,model:ModelId,thinking:string,partial:string,abort:AbortController,started:number,duration:number,waited:number,skip?:()=>void}
 type Panel='about'|'clear'|'export'|'card'|'more'|'copy'|'ideas'
 type Draft={text:string,start:number,end:number}
 const emptyDraft={text:'',start:0,end:0}
@@ -58,8 +61,12 @@ export default function App(){
   const zh=lang==='zh'
   const [theme,setTheme]=useState(loadTheme)
   const [model,setModel]=useState(loadModel)
+  const [fast,setFast]=useState(()=>pref('fast')==='1')
   const [small,setSmall]=useState(narrow)
   const [sidebar,setSidebar]=useState(()=>!narrow()&&pref('sidebar')!=='0')
+  const [dismissed,dismiss]=useState(false)
+  const [highlight,setHighlight]=useState(0)
+  const [typing,setTyping]=useState(false)
   const [menu,setMenu]=useState(false)
   const [panel,setPanel]=useState<Panel>()
   const [chosen,setChosen]=useState<Chat>()
@@ -149,13 +156,13 @@ export default function App(){
     setMenu(false)
     requestAnimationFrame(()=>{if(!small)input.current?.focus()})
   }
-  function newChat(temp=false){
+  function newChat(temp=false,privateText=''){
     endTemporary()
     const next=fresh(model,temp)
     setQuery('')
     if(temp){
       privateId.current=next.id
-      setPrivateDraft(emptyDraft)
+      setPrivateDraft({text:privateText,start:privateText.length,end:privateText.length})
       setTemporary(next)
       setMenu(false)
       setPanel(undefined)
@@ -175,7 +182,7 @@ export default function App(){
   },[ready,regular.id])
   useEffect(()=>{
     if(!ready)return
-    const storable=Object.entries(drafts).filter(([,v])=>v?.text)
+    const storable=Object.entries(drafts).filter(([,v])=>v?.text&&!/^\/temp(?:\s|$)/i.test(v.text))
     try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(storable)))}catch{ /* current tab keeps drafts in memory */ }
   },[drafts,ready])
   useEffect(()=>{
@@ -183,7 +190,8 @@ export default function App(){
     document.documentElement.dataset.theme=theme
     save('theme',theme)
     save('model',model)
-  },[theme,model,zh])
+    save('fast',fast?'1':'0')
+  },[theme,model,zh,fast])
   useEffect(()=>{
     if(!notice)return
     const h=setTimeout(()=>setNotice(''),3500)
@@ -244,6 +252,8 @@ export default function App(){
   useLayoutEffect(()=>{
     follow.current=true
     setAway(false)
+    dismiss(false)
+    setHighlight(0)
     input.current?.setSelectionRange(draft.start,draft.end)
   },[id,ready])
   function bottom(){
@@ -281,7 +291,7 @@ export default function App(){
     const answer:ChatMessage=stopped&&previous ? previous : {
       id:previous?.id??uid(),role:'assistant',model:job.model,createdAt:Date.now(),replyTo:job.user.id,
       content:job.partial||(zh?'（已停止）':'(Stopped)'),stopped,joke,
-      thinking:stopped?'':job.thinking,thinkSeconds:Math.round((performance.now()-job.started)/1000),
+      thinking:stopped?'':job.thinking,thinkSeconds:Math.round(job.waited/1000),
       sensitive:job.user.sensitive
     }
     const data={...job.chat,updatedAt:Date.now(),messages:[...job.chat.messages.filter(m=>m.id!==answer.id),answer]}
@@ -290,7 +300,7 @@ export default function App(){
     setLive(undefined)
     setAnnounce(stopped?(zh?'已停止':'Stopped'):answer.content)
   }
-  async function send(text:string,retry=false){
+  async function send(text:string,retry=false,selectedModel=model,quick=fast){
     const prompt=text.trim()
     if(!prompt||run.current||!ready)return
     const old=retry&&latest?.role==='assistant'?latest:undefined
@@ -298,14 +308,15 @@ export default function App(){
     const safe=!!support(prompt,lang)
     const user:ChatMessage=retry?{...base.at(-1)!}:{role:'user',id:uid(),createdAt:Date.now(),content:prompt,sensitive:safe}
     if(user?.role!=='user')return
-    const chosenModel=old?.model??model
+    const chosenModel=old?.model??selectedModel
     const history=(retry?base.slice(0,-1):base).filter(m=>m.role==='user').map(m=>m.content)
     const result=generateReply({prompt,model:chosenModel,turn:history.length+1,previousPrompt:history.at(-1),
       history,lastReply:old?.content??latest?.content,locale:lang,
       recentJokes:messages.flatMap(m=>m.joke?[m.joke]:[]).slice(-4),regen:retry?++turnCount.current:0})
     if(result.sensitive)user.sensitive=true
     const chat={...active,model:chosenModel,title:active.title||(result.sensitive?(zh?'私人对话':'Private chat'):Array.from(prompt).slice(0,36).join('')),updatedAt:Date.now(),messages:retry?base:[...base,user]}
-    const job:Run={chat,user,old,model:chosenModel,thinking:result.thinking,partial:'',abort:new AbortController(),started:performance.now()}
+    const duration=reduced()?0:quick?Math.min(result.thinkSeconds,chosenModel==='yes-pro'?2:1)*1000:result.thinkSeconds*1000
+    const job:Run={chat,user,old,model:chosenModel,duration,waited:0,thinking:result.thinking,partial:'',abort:new AbortController(),started:performance.now()}
     run.current=job
     setAnnounce('')
     if(!retry){
@@ -315,13 +326,18 @@ export default function App(){
     }
     follow.current=true
     setLive({...job})
-    const pause=(ms:number)=>new Promise<void>(resolve=>{
+    const pause=(ms:number,canSkip=false)=>new Promise<void>(resolve=>{
       const signal=job.abort.signal
       const done=()=>{clearTimeout(timer);signal.removeEventListener('abort',done);resolve()}
       const timer=setTimeout(done,ms)
+      if(canSkip)job.skip=done
       signal.addEventListener('abort',done,{once:true})
     })
-    if(result.thinkSeconds&&!reduced())await pause(result.thinkSeconds*280)
+    if(duration){
+      await pause(duration,true)
+      job.skip=undefined
+      job.waited=performance.now()-job.started
+    }
     if(job.abort.signal.aborted)return
     if(!result.sensitive&&!reduced()){
       // Give the punchline a beat after the apparently complete answer.
@@ -329,12 +345,12 @@ export default function App(){
       const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(lang,{granularity:'grapheme'}):null
       for(const [part,text] of parts.entries()){
         if(part){
-          await pause(420)
+          await pause(quick?150:420)
           if(job.abort.signal.aborted)return
           job.partial+='\n\n'
         }
         const units=segmenter?Array.from(segmenter.segment(text),s=>s.segment):Array.from(text)
-        const step=Math.max(part?2:chosenModel==='yes-instant'?4:2,Math.ceil(units.length/80))
+        const step=Math.max(quick?8:part?2:chosenModel==='yes-instant'?4:2,Math.ceil(units.length/(quick?36:80)))
         for(let i=0;i<units.length;i+=step){
           if(job.abort.signal.aborted)return
           job.partial+=units.slice(i,i+step).join('')
@@ -402,7 +418,7 @@ export default function App(){
     export:zh?'导出聊天':'Export chats',copy:zh?'长按复制':'Select and copy',ideas:zh?'试试这些':'Prompt ideas'
   }
   function option(item:typeof MODELS[number]){
-    return <button key={item.id} className={'model-option'+(model===item.id?' active':'')} aria-pressed={model===item.id}
+    return <button type="button" key={item.id} className={'model-option'+(model===item.id?' active':'')} aria-pressed={model===item.id}
       onClick={()=>{setModel(item.id);setMenu(false);modelBtn.current?.focus();if(live)setNotice(zh?'新模式下条生效':'Applies to your next message')}}>
       <strong>{item.name} {model===item.id?'✓':''}</strong><em>{item.blurb[lang]}</em>
     </button>
@@ -411,6 +427,68 @@ export default function App(){
   const labelNew=zh?'新聊天':'New chat'
   const modeLabel=modelName(model).replace(/^YesGPT[- ]/,'')
   const hideSide=small&&sidebar
+  const choices=typing&&!dismissed&&!menu&&!panel&&!hideSide?suggestions(draft.text):[]
+  const index=Math.min(highlight,choices.length-1)
+  const showCommands=index>=0
+  useLayoutEffect(()=>{
+    if(showCommands)document.getElementById('cmd-'+index)?.scrollIntoView({block:'nearest'})
+  },[index,showCommands,draft.text])
+  useEffect(()=>{
+    function focusSlash(event:KeyboardEvent){
+      if(event.key!=='/'||event.isComposing||event.ctrlKey||event.metaKey||event.altKey||event.defaultPrevented||panel||hideSide)return
+      if((event.target as HTMLElement).closest('input,textarea,[contenteditable]'))return
+      if(!input.current||draft.text)return
+      event.preventDefault()
+      setMenu(false)
+      input.current.focus()
+      changeText('/')
+    }
+    document.addEventListener('keydown',focusSlash)
+    return ()=>document.removeEventListener('keydown',focusSlash)
+  })
+  function changeText(value:string,start=value.length,end=start){
+    dismiss(false)
+    setHighlight(0)
+    setDraft(value,start,end)
+  }
+  function submit(text=draft.text){
+    const cmd=dismissed?undefined:parseCommand(text)
+    if(!cmd){void send(text);return}
+    if(cmd.prompt&&run.current)return
+    if(cmd.model)setModel(cmd.model)
+    if(cmd.fast!==undefined)setFast(cmd.fast)
+    if(cmd.prompt){void send(cmd.prompt,false,cmd.model,cmd.fast);return}
+    changeText('')
+    if(cmd.action==='new'||cmd.action==='temp'){
+      newChat(cmd.action==='temp',cmd.privateText)
+    }else if(cmd.action==='skip'){
+      if(current&&run.current?.skip)run.current.skip()
+      else setNotice(zh?'当前没有等待中的思考':'Nothing to skip')
+    }else if(cmd.action==='stop'){
+      if(current&&run.current)finish(run.current,true)
+      else setNotice(zh?'当前没有正在生成的回复':'Nothing to stop')
+    }else setNotice([cmd.model&&modelName(cmd.model),cmd.fast===undefined?'':cmd.fast?'Fast':zh?'标准速度':'Standard'].filter(Boolean).join(' · '))
+    requestAnimationFrame(()=>input.current?.focus())
+  }
+  function commandKey(e:React.KeyboardEvent<HTMLTextAreaElement>){
+    if(e.nativeEvent.isComposing||e.keyCode===229||e.shiftKey||e.altKey||e.metaKey||e.ctrlKey)return
+    if(showCommands){
+      if(e.key==='Escape'){e.preventDefault();dismiss(true);return}
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+        e.preventDefault()
+        setHighlight((index+(e.key==='ArrowDown'?1:-1)+choices.length)%choices.length)
+        return
+      }
+      if(e.key==='Tab'||e.key==='Enter'){
+        e.preventDefault()
+        const value='/'+choices[index][0]
+        if(e.key==='Tab')changeText(value+' ')
+        else submit(value)
+        return
+      }
+    }
+    if(e.key==='Enter'){e.preventDefault();submit()}
+  }
   const items=messages.filter(m=>!current||m.id!==current.old?.id)
   if(current&&!items.some(m=>m.id===current.user.id))items.push(current.user)
   const info=temporary?(zh?'仅在本次对话中可见 · 切换或刷新即清除':'Only here · Cleared on switch or reload'):
@@ -451,16 +529,7 @@ export default function App(){
       <header className="topbar">
         <div className="topbar-left">
           {!sidebar&&<button className="icon-btn" ref={openSide} aria-label={zh?'展开侧栏':'Open sidebar'} onClick={()=>toggleSide(true)}><PanelIcon/></button>}
-          <div className="model-wrap">
-            <button className="model-btn" ref={modelBtn} onClick={()=>setMenu(!menu)} aria-expanded={menu}>
-              <span className="model-name">YesGPT</span><span className="model-tag">{modeLabel}</span><ChevronIcon/>
-            </button>
-            {menu&&<div className="model-menu">
-              {isBusy&&<div className="sidebar-label">{zh?'下条消息生效':'Applies next turn'}</div>}
-              {MODELS.slice(0,3).map(option)}
-              <details open={model.startsWith('yesgpt-')}><summary>{zh?'经典模式':'Classic modes'}</summary>{MODELS.slice(3).map(option)}</details>
-            </div>}
-          </div>
+          <span className="model-name">YesGPT</span>
         </div>
         <div className="bar-actions">
           {temporary&&<button className="end-temp" aria-label={zh?'结束临时聊天':'End temporary chat'} onClick={()=>select(regular.id)}><span className="dotted"/>{zh?'结束':'End'}</button>}
@@ -501,7 +570,8 @@ export default function App(){
             </article>
           })}
           {current&&<article className="msg assistant live"><div className="bubble">
-            {!current.partial?<details className="thinking-live"><summary className="think-toggle">{modelName(current.model)} · {zh?'思考中…':'Thinking…'}</summary><div className="think-body">{current.thinking}</div></details>:<Markdown text={current.partial}/>}
+            {!current.partial?<LiveThought model={current.model} name={modelName(current.model)} zh={zh} text={current.thinking}
+              started={current.started} duration={current.duration} skip={()=>run.current?.skip?.()}/>:<Markdown text={current.partial}/>}
           </div></article>}
         </div>
       </div>
@@ -511,12 +581,36 @@ export default function App(){
         {home&&<h1>{active.temporary?(zh?'临时聊天':'Temporary chat'):(zh?'今天想让我赞同什么？':'What can I agree with today?')}</h1>}
         {counter&&!isBusy&&<div className="counter"><button className="chip" onClick={()=>send(counter)}>{zh?'改口试试':'Change your mind'} ↻ {counter}</button></div>}
         {live&&!current&&<button className="background-job ghost" onClick={()=>select(live.chat.id)}>{zh?'另一条聊天正在生成，点击返回':'Generating in another chat · Return'}</button>}
-        <form className="composer" onSubmit={e=>{e.preventDefault();void send(draft.text)}}>
-          <button type="button" className="icon-btn ideas" aria-label={names.ideas} disabled={!!draft.text} onClick={()=>setPanel('ideas')}><PlusIcon/></button>
-          <textarea key={temporary?.id??'regular'} autoComplete="off" ref={input} rows={1} aria-label={zh?'发送消息':'Message YesGPT'} placeholder={zh?'有问题，尽管问':'Ask anything'}
-            value={draft.text} onChange={e=>setDraft(e.target.value,e.target.selectionStart,e.target.selectionEnd)}
+        <form className="composer" onSubmit={e=>{e.preventDefault();submit()}}>
+          <textarea key={temporary?.id??'regular'} autoComplete="off" ref={input} rows={1} aria-label={zh?'发送消息':'Message YesGPT'} placeholder={zh?'有问题，尽管问。输入 / 查看命令':'Ask anything. Type / for commands'}
+            aria-keyshortcuts="/" aria-autocomplete="list" aria-controls={showCommands?'commands':undefined}
+            aria-activedescendant={showCommands?'cmd-'+index:undefined}
+            onFocus={()=>setTyping(true)} onBlur={()=>setTyping(false)}
+            value={draft.text} onChange={e=>changeText(e.target.value,e.target.selectionStart,e.target.selectionEnd)}
             onSelect={e=>{const t=e.currentTarget;if(t.value===draft.text&&(t.selectionStart!==draft.start||t.selectionEnd!==draft.end))setDraft(t.value,t.selectionStart,t.selectionEnd)}}
-            onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();void send(draft.text)}}}/>
+            onKeyDown={commandKey}/>
+          {showCommands&&<Picker anchor={input} slash label={zh?'快捷命令':'Commands'}>
+            {choices.map(([key,cn,en],j)=><button key={key} id={'cmd-'+j} type="button" role="option"
+              aria-selected={index===j} tabIndex={-1} onMouseDown={e=>e.preventDefault()}
+              onClick={()=>submit('/'+key)}><strong>/{key}</strong><span>{zh?cn:en}</span></button>)}
+          </Picker>}
+          <button type="button" className="icon-btn ideas" aria-label={names.ideas} disabled={!!draft.text} onClick={()=>setPanel('ideas')}><PlusIcon/></button>
+          <div className="model-wrap" onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setMenu(false)}}>
+            <button type="button" className="model-btn" aria-label={(zh?'选择模型，':'Choose model, ')+modeLabel} aria-controls={menu?'models':undefined} ref={modelBtn} onClick={()=>setMenu(!menu)} aria-expanded={menu}>
+              <span className="model-tag">{modeLabel}</span><ChevronIcon/>
+            </button>
+            {menu&&<Picker anchor={modelBtn} label={zh?'选择模型':'Choose model'}>
+              {isBusy&&<div className="sidebar-label">{zh?'下条消息生效':'Applies next turn'}</div>}
+              {MODELS.slice(0,3).map(option)}
+              <details open={model.startsWith('yesgpt-')}><summary>{zh?'经典模式':'Classic modes'}</summary>{MODELS.slice(3).map(option)}</details>
+            </Picker>}
+          </div>
+          <button type="button" className="fast" aria-pressed={fast} title={zh?'快速回复':'Faster replies'}
+            onClick={()=>{setFast(!fast);if(live)setNotice(zh?'下条消息生效':'Applies next turn')}}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill={fast?'currentColor':'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+              <path d="M14 2 4 14h7l-1 8 10-12h-7z"/>
+            </svg>Fast
+          </button>
           {current?<button type="button" className="send stop" aria-label={zh?'停止':'Stop'} onClick={()=>{if(run.current)finish(run.current,true)}}><StopIcon/></button>:
           <button type="submit" className="send" aria-label={zh?'发送':'Send'} disabled={!draft.text.trim()||isBusy}><SendIcon/></button>}
         </form>

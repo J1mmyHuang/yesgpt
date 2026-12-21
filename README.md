@@ -31,6 +31,10 @@ High 模拟思考 4–6 秒，Pro 为 8–12 秒。开启 Fast 后分别缩短�
 
 ### Keyboard / 键盘命令
 
+Press **Ctrl + /** (Mac **⌘ + /**) for keyboard shortcuts. **Ctrl + Shift + M** opens the effort slider and **Ctrl + Shift + D** reveals the dictation joke. **Shift + Esc** focuses the composer. Use **Ctrl + Shift + Y** (Mac **⌘ + Shift + Y**) to enter or end temporary chat.
+
+按 **Ctrl + /**（Mac 用 **⌘ + /**）查看快捷键。**Ctrl + Shift + M** 打开推理滑块，**Ctrl + Shift + D** 触发听写彩蛋。**Shift + Esc** 聚焦输入框。**Ctrl + Shift + Y**（Mac 用 **⌘ + Shift + Y**）进入或结束临时聊天。
+
 Type `/` to browse. Use ↑ ↓ to select, Tab to complete, Enter to run or Esc to dismiss. Try `/pro /fast Are you sure?`.
 
 输入 `/` 查看列表，↑ ↓ 选择，Tab 补全，Enter 执行，Esc 收起。试试 `/pro /fast 你确定吗？`。

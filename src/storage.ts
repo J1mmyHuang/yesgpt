@@ -55,7 +55,7 @@ function readLegacy(){
         warning=true
         continue
       }
-      if(!old.messages.length) continue
+      if(old.temporary||!old.messages.length) continue
       let last:ChatMessage|undefined
       for(const m of old.messages as ChatMessage[]){
         if(m.role==='user'){
@@ -91,7 +91,7 @@ async function refresh(){
     if(!groups.has(chatId))groups.set(chatId,[])
     groups.get(chatId)!.push(msg)
   }
-  show((meta.result as Meta[]).filter(c=>!c.deleted).map(c=>({...c,messages:order(groups.get(c.id)??[])})))
+  show((meta.result as Meta[]).filter(c=>!c.deleted&&!c.temporary).map(c=>({...c,messages:order(groups.get(c.id)??[])})))
 }
 let queue=Promise.resolve()
 function enqueue(fn:()=>Promise<void>){

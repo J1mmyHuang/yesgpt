@@ -34,6 +34,9 @@ function initialLanguage():Lang{
   }
   return 'en'
 }
+// iPadOS can identify as a Mac when Safari requests the desktop site.
+const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)
+  ||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1)
 const narrow=()=>window.innerWidth<1024
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
 const modelName=(id:ModelId)=>findModel(id)?.name??'YesGPT'
@@ -571,7 +574,7 @@ export default function App(){
     [zh?'选择推理强度':'Choose effort','Ctrl + Shift + M'],
     [mic,'Ctrl + Shift + D'],
     [tempLabel+' · YesGPT',mod+' + Shift + Y'],
-    [zh?'换行':'New line','Shift + Enter'],
+    [zh?'换行':'New line',ios?'Return':'Shift + Enter'],
     [zh?'快捷命令':'Commands','/']
   ]
   const filteredBindings=bindings.filter(row=>row.join(' ').toLowerCase().includes(shortcutFilter.trim().toLowerCase()))
@@ -684,6 +687,8 @@ export default function App(){
   },[counter,id])
   function commandKey(e:React.KeyboardEvent<HTMLTextAreaElement>){
     if(e.nativeEvent.isComposing||e.keyCode===229||e.shiftKey||e.altKey||e.metaKey||e.ctrlKey)return
+    // Let the textarea insert a native newline, including over slash suggestions.
+    if(ios&&e.key==='Enter')return
     if(counter&&e.key===' '){
       e.preventDefault()
       acceptCounter()
@@ -823,7 +828,7 @@ export default function App(){
         {live&&!current&&<button className="background-job ghost" onClick={()=>select(live.chat.id)}>{zh?'另一条聊天正在生成，点击返回':'Generating in another chat · Return'}</button>}
         <form className="composer" onSubmit={e=>{e.preventDefault();submit()}}>
           <textarea key={temporary?.id??'regular'} autoComplete="off" ref={input} rows={1} aria-label={zh?'发送消息':'Message YesGPT'} placeholder={counter?'':zh?'询问 YesGPT':'Ask YesGPT'}
-            aria-describedby={counter?'inline-suggestion':undefined}
+            enterKeyHint={ios?'enter':undefined} aria-describedby={counter?'inline-suggestion':undefined}
             aria-keyshortcuts="/" aria-autocomplete="list" aria-controls={showCommands?'commands':undefined}
             aria-activedescendant={showCommands?'cmd-'+index:undefined}
             onFocus={()=>setTyping(true)} onBlur={()=>setTyping(false)}

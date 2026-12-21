@@ -1,13 +1,49 @@
 const assert=require('node:assert/strict')
 
+async function checkReturn(page){
+  const box=page.locator('.composer textarea')
+  await box.fill('第一行第二行')
+  assert.equal(await box.getAttribute('enterkeyhint'),'enter')
+  await box.evaluate(t=>t.setSelectionRange(3,3))
+  await box.press('Enter')
+  await box.press('Enter')
+  assert.equal(await box.inputValue(),'第一行\n\n第二行')
+  assert.equal(await page.locator('.user-text').count(),0)
+  assert.equal(await page.locator('.composer.expanded').count(),1)
+  await page.tap('.send')
+  await page.waitForSelector('.assistant:not(.live) .actions')
+  assert.deepEqual(await page.locator('.user-text').allTextContents(),['第一行\n\n第二行'])
+
+  await page.tap('.temp')
+  await page.waitForSelector('.temporary')
+  await box.fill('/pro')
+  await page.waitForSelector('#commands')
+  const model=await page.textContent('.model-tag')
+  await box.press('Enter')
+  assert.equal(await box.inputValue(),'/pro\n')
+  assert.equal(await page.textContent('.model-tag'),model)
+  assert.equal(await page.locator('.user-text').count(),0)
+  await box.fill('临时草稿')
+  await box.dispatchEvent('keydown',{key:'Enter',isComposing:true,bubbles:true})
+  assert.equal(await box.inputValue(),'临时草稿')
+  await box.press('Enter')
+  assert.equal(await box.inputValue(),'临时草稿\n')
+  await page.tap('.end-temp')
+}
+
 // Use a short viewport to exercise the same layout as an open software keyboard.
 module.exports=async function mobileChat(browser,url){
-  const ctx=await browser.newContext({locale:'zh-CN',colorScheme:'light',isMobile:true,hasTouch:true,
+  const {devices}=require('playwright-core')
+  const ctx=await browser.newContext({userAgent:devices['iPhone 13'].userAgent,locale:'zh-CN',colorScheme:'light',isMobile:true,hasTouch:true,
     viewport:{width:419,height:450},deviceScaleFactor:3,reducedMotion:'reduce'})
   try{
     const page=await ctx.newPage()
     page.setDefaultTimeout(8000)
     await page.goto(url)
+    await checkReturn(page)
+    console.log('iPhone Return and send passed')
+    await page.tap('.new-regular')
+    await page.waitForSelector('.main.home')
     const box=page.locator('.composer textarea')
     await box.fill('测试消息。'.repeat(145))
     await page.tap('.send')
@@ -67,4 +103,19 @@ module.exports=async function mobileChat(browser,url){
       return list.scrollHeight-list.scrollTop-list.clientHeight<3
     }))
   }finally{await ctx.close()}
+
+  // Exercise the desktop identity iPadOS Safari exposes in desktop mode.
+  const tablet=await browser.newContext({locale:'zh-CN',hasTouch:true,reducedMotion:'reduce',
+    userAgent:devices['Desktop Safari'].userAgent,viewport:{width:1180,height:820}})
+  try{
+    const page=await tablet.newPage()
+    page.setDefaultTimeout(8000)
+    await page.addInitScript(()=>{
+      Object.defineProperty(navigator,'platform',{value:'MacIntel'})
+      Object.defineProperty(navigator,'maxTouchPoints',{value:5})
+    })
+    await page.goto(url)
+    await checkReturn(page)
+    console.log('iPad desktop mode Return and send passed')
+  }finally{await tablet.close()}
 }

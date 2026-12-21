@@ -410,7 +410,7 @@ svg { stroke-linecap:round; stroke-linejoin:round; }
   .home .composer-wrap { padding-bottom:10dvh; }
   .home:focus-within .chips { margin-top:12px; }
 }
-@media(max-width:365px) { .bar-actions button:first-child:not(.end-temp) { display:none; } }
+@media(max-width:365px) { .bar-actions .new-regular { display:none; } }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
 }

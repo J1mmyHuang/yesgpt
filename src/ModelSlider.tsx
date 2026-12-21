@@ -5,6 +5,7 @@ import {MODELS} from './engine/library'
 
 const levels=[
   {en:'Instant',zh:'即时',model:'yes-instant'},
+  {en:'Low',zh:'低',model:null},
   {en:'Medium',zh:'中',model:null},
   {en:'High',zh:'高',model:'yes-high'},
   {en:'xHigh',zh:'超高',model:null},
@@ -13,7 +14,7 @@ const levels=[
 ] as const
 const last=levels.length-1
 // The range exposes only real values to screen readers and native steppers.
-// The rail handles the six visual targets separately for direct manipulation.
+// The rail handles the seven visual targets separately for direct manipulation.
 const stops=levels.flatMap((level,i)=>level.model?[i]:[])
 
 export function Bolt(){
@@ -61,10 +62,9 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
     stopMotion()
     setPreview(null)
     const requested=levels[n].model
-    // Medium is equidistant from Instant and High. Prefer the approach side.
-    const nearest=n===1&&selected<=0?'yes-instant':n===4?'yes-pro':'yes-high'
+    const nearest=stops.reduce((best,i)=>Math.abs(i-n)<Math.abs(best-n)?i:best)
     if(tap&&!requested&&rail.current&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-      const destination=levels.findIndex(item=>item.model===nearest)
+      const destination=nearest
       const frames=[Math.max(0,selected),n,destination].map((index,i)=>({
         transform:'translateX('+index/last*100+'%)',offset:[0,.38,1][i],
         easing:i===0?'ease-out':'cubic-bezier(.2,1.18,.4,1)'
@@ -72,7 +72,7 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
       motion.current=Array.from(rail.current.parentElement!.querySelectorAll('.effort-carriage'),
         part=>part.animate(frames,{duration:360}))
     }
-    choose(requested??nearest)
+    choose(levels[nearest].model!)
     setHint(old=>requested?0:old+1)
   }
   function read(e:PointerEvent<HTMLInputElement>){
@@ -87,7 +87,7 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
     <button type="button" ref={navigation} className="models-back" onClick={()=>view(false)}>‹　{zh?'模型选择':'Models'}</button>
     {children}
   </div>
-  return <section className="effort">
+  return <section className="effort" data-pro={level.model==='yes-pro'}>
     <div className="effort-head">
       <button type="button" className="fast" aria-pressed={fast} aria-label="Fast" title="Fast" onClick={toggle}><Bolt/></button>
       <button type="button" ref={navigation} className="model-family" aria-label={zh?'经典模式':'Classic modes'} onClick={()=>view(true)}>

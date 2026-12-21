@@ -14,6 +14,14 @@ import { Card } from './Card'
 import { getSnapshot, subscribe, persist, clearSaved, loadModel, loadTheme, pref, save, uid } from './storage'
 import type { Chat, ChatMessage, ModelId, Lang } from './types'
 
+const accents=[
+  {id:'blue',zh:'蓝色',en:'Blue'},
+  {id:'purple',zh:'紫色',en:'Purple'},
+  {id:'green',zh:'绿色',en:'Green'},
+  {id:'rose',zh:'玫红',en:'Rose'},
+  {id:'orange',zh:'橙色',en:'Orange'},
+  {id:'yellow',zh:'黄色',en:'Yellow'},
+] as const
 const narrow=()=>window.innerWidth<1024
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
 const modelName=(id:ModelId)=>findModel(id)?.name??'YesGPT'
@@ -61,6 +69,13 @@ export default function App(){
   const [lang,setLang]=useState<Lang>(()=>pref('lang')==='zh'||(!pref('lang')&&navigator.language.startsWith('zh'))?'zh':'en')
   const zh=lang==='zh'
   const [theme,setTheme]=useState(loadTheme)
+  const [accent,setAccent]=useState(()=>{
+    const saved=pref('accent')
+    return accents.find(a=>a.id===saved)??accents[0]
+  })
+  useLayoutEffect(()=>{
+    document.documentElement.dataset.accent=accent.id
+  },[accent])
   const [model,setModel]=useState(loadModel)
   const [fast,setFast]=useState(()=>pref('fast')==='1')
   const [small,setSmall]=useState(narrow)
@@ -638,6 +653,16 @@ export default function App(){
       {panel==='copy'&&<textarea readOnly rows={8} value={copyText} onFocus={e=>e.target.select()} aria-label={names.copy}/>}
       {panel==='card'&&<Card items={share} zh={zh}/>}
       {panel==='about'&&<>
+        <fieldset className="palette">
+          <legend>{zh?'主题色':'Accent color'} · {accent[lang]}</legend>
+          <div>{accents.map(a=>
+            <label key={a.id} data-accent={a.id} title={a[lang]}>
+              <input type="radio" name="accent" value={a.id} aria-label={a[lang]}
+                checked={a.id===accent.id} onChange={()=>{setAccent(a);save('accent',a.id)}}/>
+              <span aria-hidden="true">{a.id===accent.id?'✓':''}</span>
+            </label>
+          )}</div>
+        </fieldset>
         <p>{zh?'YesGPT 是一款戏仿聊天网页。回复由本地规则生成。聊天保存在当前浏览器，临时聊天和草稿只留在本次对话中，结束、切换聊天、刷新或离开网页都会清除。':'YesGPT is a parody. Replies use local rules. Chats stay in this browser. Temporary messages and drafts disappear when you end the chat, switch conversations, reload or leave the page.'}</p>
         {warning&&<p>{zh?'部分旧数据无法读取。清空前请备份原始数据。':'Some old data could not be read. Back up the original before clearing.'}</p>}
         <button className="row" onClick={()=>{const next=zh?'en':'zh';save('lang',next);setLang(next)}}>{zh?'语言 · English':'Language · 简体中文'}</button>

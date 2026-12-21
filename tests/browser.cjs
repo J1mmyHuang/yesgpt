@@ -276,6 +276,37 @@ async function test(){
   await keys.waitForSelector('.end-temp',{state:'detached'})
   await shortcuts.close()
 
+  console.log('Accent colors, keyboard, persistence and fallback')
+  for(const width of [320,1366]){
+    const ctx=await browser.newContext({locale:'en-US',viewport:{width,height:640},colorScheme:width===320?'dark':'light'})
+    const page=await open(ctx,()=>{
+      if(!localStorage.getItem('yesgpt-accent'))localStorage.setItem('yesgpt-accent','unknown')
+    })
+    const accent=()=>page.getAttribute('html','data-accent')
+    assert.equal(await accent(),'blue')
+    await page.click('.disclaimer')
+    const swatches=page.locator('dialog input[name=accent]')
+    assert.equal(await swatches.count(),6)
+    assert(await page.locator('dialog').evaluate(d=>d.scrollWidth<=d.clientWidth))
+    for(const color of ['purple','rose','orange','yellow','green']){
+      await page.getByRole('radio',{name:color,exact:false}).check()
+      assert.equal(await accent(),color)
+    }
+    await page.keyboard.press('ArrowLeft')
+    assert.equal(await accent(),'purple')
+    assert.equal(await page.evaluate(()=>localStorage.getItem('yesgpt-accent')),'purple')
+    await page.keyboard.press('Escape')
+    await page.reload()
+    await page.waitForSelector('.composer')
+    assert.equal(await accent(),'purple')
+    await page.fill('.composer textarea','Test accent')
+    const sendColor=await page.locator('.send').evaluate(el=>getComputedStyle(el).backgroundColor)
+    assert.equal(sendColor,width===320?'rgb(201, 169, 255)':'rgb(109, 57, 201)')
+    await page.click('.model-btn')
+    assert.equal(await page.locator('.effort-fill').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(132, 84, 233)')
+    await ctx.close()
+  }
+
   console.log('Effort slider, keyboard, touch, snap and persistence')
   for(const touch of [false,true]){
     const sc=await browser.newContext({locale:'zh-CN',hasTouch:touch,
@@ -286,7 +317,9 @@ async function test(){
     await ui.waitForTimeout(350)
     const range=ui.locator('#models input')
     const rail=await ui.locator('.effort-marks').boundingBox()
-    const x=n=>rail.x+n*rail.width/5,y=rail.y+rail.height/2
+    assert.equal(await ui.locator('.effort-marks i').count(),7)
+    assert.equal(await ui.locator('.effort-fill').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(22, 119, 242)')
+    const x=n=>rail.x+n*rail.width/6,y=rail.y+rail.height/2
     const at=async n=>touch?ui.touchscreen.tap(x(n),y):ui.mouse.click(x(n),y)
     const expectModel=async name=>assert.equal(await ui.innerText('.model-tag'),'6.3 '+name)
     const fast=await ui.locator('.fast').boundingBox()
@@ -296,12 +329,15 @@ async function test(){
     await at(1)
     await expectModel('Instant')
     assert.equal(await ui.innerText('.effort-toast'),'你选这个 effort 也没用')
-    await at(2)
+    await at(3)
     await expectModel('High')
     assert.equal(await ui.locator('.effort-toast').count(),0)
-    for(const n of [1,3,4]){
+    await ui.waitForTimeout(400)
+    const center=await ui.locator('.effort-thumb').boundingBox()
+    assert(Math.abs(center.x+center.width/2-x(3))<2)
+    for(const [n,target] of [[1,'Instant'],[2,'High'],[4,'High'],[5,'Pro'],[2,'High']]){
       await at(n)
-      await expectModel(n===4?'Pro':'High')
+      await expectModel(target)
       assert.equal(await ui.innerText('.effort-toast'),'你选这个 effort 也没用')
     }
     await at(0)
@@ -313,10 +349,11 @@ async function test(){
       assert.equal(await ui.locator('.effort-toast').count(),0)
       const thumb=await ui.locator('.effort-thumb').boundingBox()
       assert(Math.abs(thumb.x+thumb.width/2-x(3.4))<3)
-      await ui.mouse.move(x(5)+24,y,{steps:4})
+      await ui.mouse.move(x(6)+24,y,{steps:4})
       await ui.mouse.up()
-    }else await at(5)
+    }else await at(6)
     await expectModel('Pro')
+    assert.equal(await ui.getAttribute('.effort','data-pro'),'true')
     await range.press('ArrowLeft')
     await expectModel('High')
     await range.press('Home')

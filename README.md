@@ -13,9 +13,13 @@ A bilingual parody chat that keeps taking your side, even when you change it. Tr
 - **Pro** convenes a panel. 交给专家组表决。
 - **Classic modes / 经典模式** include 5.4, o3 and mini.
 
-Slide between **Instant**, **High** and **Pro**. Medium, xHigh and Max show a quip and snap to the closest model. Use the lightning bolt for **Fast**, the center label for classic modes and the reset arrow for Instant at standard speed.
+Slide between **Instant**, **High** and **Pro**. Low, Medium, xHigh and Max show a quip and snap to the closest model. Use the lightning bolt for **Fast**, the center label for classic modes and the reset arrow for Instant at standard speed.
 
-拖动滑块切换 **Instant、High 和 Pro**。Medium、xHigh 和 Max 会弹出一句玩笑，滑回最近的可用档位。左上角闪电切换 **Fast**，点中间的模型名可选经典模式，右上角重置为标准速度的 Instant。
+拖动滑块切换 **Instant、High 和 Pro**。Low、Medium、xHigh 和 Max 会弹出一句玩笑，滑回最近的可用档位。左上角闪电切换 **Fast**，点中间的模型名可选经典模式，右上角重置为标准速度的 Instant。
+
+Choose an accent in **Settings & privacy**. The slider, Fast icon, send button and chat bubbles use your color. The preference stays in this browser.
+
+在**设置与隐私**里选择主题色，滑块、Fast 闪电、发送按钮和聊天气泡会一起换色。偏好保存在当前浏览器。
 
 High waits 4–6 seconds and Pro waits 8–12 seconds. Fast shortens these to 1 and 2 seconds. Reduced motion skips the simulated wait and typing.
 

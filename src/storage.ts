@@ -45,15 +45,20 @@ export function saveModel(model: ModelId): void {
   localStorage.setItem(MODEL_KEY, model)
 }
 
-export function loadSidebarOpen(): boolean {
-  if (window.innerWidth <= 860) return false
+export function loadSidebarPreference(): boolean {
   const stored = localStorage.getItem(SIDEBAR_KEY)
   if (stored === '0') return false
   if (stored === '1') return true
   return true
 }
 
+export function loadSidebarOpen(): boolean {
+  if (window.innerWidth <= 860) return false
+  return loadSidebarPreference()
+}
+
 export function saveSidebarOpen(open: boolean): void {
+  if (window.innerWidth <= 860) return
   localStorage.setItem(SIDEBAR_KEY, open ? '1' : '0')
 }
 

@@ -7,6 +7,7 @@ import {
   loadChats,
   loadModel,
   loadSidebarOpen,
+  loadSidebarPreference,
   loadTheme,
   saveChats,
   saveModel,
@@ -67,6 +68,13 @@ export default function App() {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const lang = uiLang()
   const [liveThinkSeconds, setLiveThinkSeconds] = useState(3)
+  const pendingRef = useRef<{
+    chatId: string
+    lang: Lang
+    thinking: string
+    thinkSeconds: number
+    previous?: ChatMessage
+  } | null>(null)
 
   const active = chats.find((c) => c.id === activeId) ?? chats[0]
   const busy = phase !== 'idle'
@@ -84,8 +92,12 @@ export default function App() {
   }, [sidebarOpen])
 
   useEffect(() => {
+    let narrow = window.innerWidth <= 860
     const onResize = () => {
-      if (window.innerWidth <= 860) setSidebarOpen(false)
+      const nextNarrow = window.innerWidth <= 860
+      if (nextNarrow === narrow) return
+      narrow = nextNarrow
+      setSidebarOpen(nextNarrow ? false : loadSidebarPreference())
     }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
@@ -112,12 +124,32 @@ export default function App() {
   }
 
   function cancelGeneration() {
+    const pending = pendingRef.current
     runIdRef.current += 1
     abortRef.current = true
     runChatIdRef.current = null
+    pendingRef.current = null
     setPhase('idle')
     setLiveReply('')
     setLiveThinking('')
+    if (!pending) return
+    updateChat(pending.chatId, (chat) => {
+      const last = chat.messages[chat.messages.length - 1]
+      if (!last || last.role !== 'user') return chat
+      const restored =
+        pending.previous ??
+        ({
+          id: uid(),
+          role: 'assistant',
+          content:
+            pending.lang === 'zh' ? '（生成已停止。承诺仍有效。）' : '(Generation stopped. The promise still stands.)',
+          thinking: pending.thinking || liveThinkingRef.current,
+          thinkSeconds: pending.thinkSeconds,
+          createdAt: Date.now(),
+          stopped: true,
+        } satisfies ChatMessage)
+      return { ...chat, updatedAt: Date.now(), messages: [...chat.messages, restored] }
+    })
   }
 
   function newChat() {
@@ -170,13 +202,20 @@ export default function App() {
     prompt: string,
     history: ChatMessage[],
     chosenModel: ModelId,
-    options?: { lastReply?: string; regen?: number },
+    options?: { lastReply?: string; regen?: number; previous?: ChatMessage },
   ) {
     const runId = ++runIdRef.current
     abortRef.current = false
     runChatIdRef.current = chatId
     const replyLang = detectLang(prompt)
     setPromptLang(replyLang)
+    pendingRef.current = {
+      chatId,
+      lang: replyLang,
+      thinking: '',
+      thinkSeconds: 3,
+      previous: options?.previous,
+    }
     const turn = history.filter((m) => m.role === 'user').length
     const lastReply = options?.lastReply ?? [...history].reverse().find((m) => m.role === 'assistant')?.content
     const result = generateReply({ prompt, turn, model: chosenModel, lastReply, regen: options?.regen ?? 0 })
@@ -187,6 +226,10 @@ export default function App() {
     setLiveThinkSeconds(result.thinkSeconds)
     liveThinkingRef.current = ''
     liveReplyRef.current = ''
+    if (pendingRef.current) {
+      pendingRef.current.thinking = result.thinking
+      pendingRef.current.thinkSeconds = result.thinkSeconds
+    }
 
     const stillCurrent = () => runId === runIdRef.current
     const stoppedNotice =
@@ -279,6 +322,7 @@ export default function App() {
       messages: [...chat.messages, message],
     }))
     runChatIdRef.current = null
+    pendingRef.current = null
     setLiveReply('')
     setLiveThinking('')
     setPhase('idle')
@@ -305,11 +349,15 @@ export default function App() {
     const lastUserIndex = [...active.messages].map((m) => m.role).lastIndexOf('user')
     if (lastUserIndex < 0) return
     const prompt = active.messages[lastUserIndex].content
-    const previousReply = active.messages[lastUserIndex + 1]?.content
+    const previous = active.messages[lastUserIndex + 1]
     const trimmed = active.messages.slice(0, lastUserIndex + 1)
     regenRef.current += 1
     updateChat(active.id, (chat) => ({ ...chat, messages: trimmed, updatedAt: Date.now() }))
-    await runAssistant(active.id, prompt, trimmed, model, { lastReply: previousReply, regen: regenRef.current })
+    await runAssistant(active.id, prompt, trimmed, model, {
+      lastReply: previous?.content,
+      regen: regenRef.current,
+      previous,
+    })
   }
 
   function stop() {
@@ -458,6 +506,13 @@ export default function App() {
                       />
                     ) : null}
                     {message.role === 'user' ? <div className="user-text">{message.content}</div> : <Markdown text={message.content} />}
+                    {message.role === 'user' && index === active.messages.length - 1 && !busy ? (
+                      <div className="actions">
+                        <button onClick={regenerate} aria-label="Regenerate">
+                          <RegenIcon />
+                        </button>
+                      </div>
+                    ) : null}
                     {message.role === 'assistant' ? (
                       <div className="actions">
                         <button onClick={() => copyText(message.content)} aria-label="Copy">

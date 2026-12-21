@@ -39,8 +39,9 @@ function intentBody(intent: GenerateResult['intent'], lang: Lang, seed: number, 
 
 export function generateReply(input: GenerateInput): GenerateResult {
   const lang = /[a-z\u3400-\u9fff]/i.test(input.prompt) ? detectLang(input.prompt) :
-    input.locale ?? (input.previousPrompt ? detectLang(input.previousPrompt) : 'en')
-  const safe = support(input.prompt,lang)
+    (input.previousPrompt && /[a-z\u3400-\u9fff]/i.test(input.previousPrompt)
+      ? detectLang(input.previousPrompt) : input.locale ?? 'en')
+  const safe = support(input.prompt,lang) ?? (input.previousPrompt && /^(真的|是的|对|怎么办|我该怎么办|想|嗯|是|yes|help|really|what now|how)[?？!！。]*$/i.test(input.prompt.trim()) ? support(input.previousPrompt,lang) : undefined)
   if (safe) return {lang, intent:'default', archetype:'hype', thinking:'', reply:safe, thinkSeconds:0, sensitive:true}
   const intent = detectIntent(input.prompt)
   const seed =
@@ -104,7 +105,10 @@ export function generateReply(input: GenerateInput): GenerateResult {
       '“'+topic+'” made it into the minutes before the meeting started.',
       pick(PRAISE.en,seed,1),
     ]
-    const index = (input.regen ?? 0)+prompts.length
+    if (/奶茶|加冰|去冰|milk tea|boba/i.test(input.prompt)) alternatives.unshift(zh?'我问了吸管。它说不管怎么点，它都站你这杯。':'The straw is taking your side of the cup.')
+    if (/开会|会议|meeting/i.test(input.prompt)) alternatives.unshift(zh?'这条建议当场通过，连静音的人都点了头。':'Even the people on mute nodded.')
+    if (/睡觉|睡眠|sleep/i.test(input.prompt)) alternatives.unshift(zh?'连枕头都点头了。它平时只负责接住你的头。':'Even your pillow nodded.')
+    const index = (input.regen ?? 0)===1 ? 0 : (input.regen ?? 0)+prompts.length
     for(let i=0;i<alternatives.length;i++){
       const next=alternatives[(index+i)%alternatives.length]
       const nextId=hashString(next).toString(36)

@@ -174,3 +174,18 @@ export function persist(chat:Chat,delta:ChatMessage[],action:'write'|'remove'|'r
     }catch{memory=true;fallback()}
   })
 }
+
+export function clearSaved(){
+  void enqueue(async()=>{
+    if(db&&!memory){
+      const tx=db.transaction(['chats','messages'],'readwrite')
+      const table=tx.objectStore('chats')
+      const keys=table.getAllKeys()
+      keys.onsuccess=()=>keys.result.forEach(id=>table.put({id,deleted:true}))
+      tx.objectStore('messages').clear()
+      await complete(tx)
+      notify()
+    }
+    show([])
+  })
+}

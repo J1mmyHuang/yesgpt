@@ -5,7 +5,7 @@ import { counterFor, support } from './engine/context'
 import { MODELS, STARTERS } from './engine/library'
 import { Markdown } from './markdown'
 import { Card } from './Card'
-import { getSnapshot, subscribe, persist, loadModel, loadTheme, pref, save, uid } from './storage'
+import { getSnapshot, subscribe, persist, clearSaved, loadModel, loadTheme, pref, save, uid } from './storage'
 import type { Chat, ChatMessage, ModelId, Lang } from './types'
 
 const narrow=()=>window.innerWidth<1024
@@ -37,7 +37,10 @@ type Draft={text:string,start:number,end:number}
 const emptyDraft={text:'',start:0,end:0}
 const sessionKey='yesgpt-drafts-v2'
 function readDrafts():Record<string,Draft>{
-  try{return JSON.parse(sessionStorage.getItem(sessionKey)||'{}')??{}}catch{return {}}
+  try{
+    const source=JSON.parse(sessionStorage.getItem(sessionKey)||'{}')
+    return Object.fromEntries(Object.entries(source as Record<string,Draft>).filter(([,v])=>typeof v?.text==='string'))
+  }catch{return {}}
 }
 function download(chats:Chat[]){
   const url=URL.createObjectURL(new Blob([JSON.stringify(chats,null,2)],{type:'application/json'}))
@@ -157,6 +160,12 @@ export default function App(){
     resize()
     const outside=(e:PointerEvent)=>{if(!(e.target as Element).closest('.model-wrap'))setMenu(false)}
     const key=(e:KeyboardEvent)=>{
+      if(e.key==='Tab'&&small&&sidebar&&!panel){
+        const controls=document.querySelectorAll<HTMLElement>('.sidebar button,.sidebar input,.sidebar a')
+        const first=controls[0],last=controls[controls.length-1]
+        if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}
+        if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}
+      }
       if(e.key!=='Escape'||panel)return
       if(menu){setMenu(false);modelBtn.current?.focus()}
       else if(small&&sidebar)toggleSide(false)
@@ -202,12 +211,12 @@ export default function App(){
   useEffect(()=>{
     if(!run.current)return
     const job=run.current
-    if(job.chat.messages.length>1&&!job.chat.temporary&&!chats.some(c=>c.id===job.chat.id)&&!blanks.some(c=>c.id===job.chat.id)){
+    if(!job.chat.temporary&&job.chat.id!==fallback.id&&!chats.some(c=>c.id===job.chat.id)&&!blanks.some(c=>c.id===job.chat.id)){
       job.abort.abort()
       run.current=undefined
       setLive(undefined)
     }
-  },[chats,blanks])
+  },[chats,blanks,fallback.id])
   function write(chat:Chat,delta:ChatMessage[]){
     if(chat.temporary){
       setBlanks(prev=>prev.map(c=>c.id===chat.id?chat:c))
@@ -240,14 +249,15 @@ export default function App(){
     const old=retry&&latest?.role==='assistant'?latest:undefined
     const base=messages.filter(m=>m.id!==old?.id)
     const safe=!!support(prompt,lang)
-    const user:ChatMessage=retry?base.at(-1)!:{role:'user',id:uid(),createdAt:Date.now(),content:prompt,sensitive:safe}
+    const user:ChatMessage=retry?{...base.at(-1)!}:{role:'user',id:uid(),createdAt:Date.now(),content:prompt,sensitive:safe}
     if(user?.role!=='user')return
     const chosenModel=old?.model??model
     const history=(retry?base.slice(0,-1):base).filter(m=>m.role==='user').map(m=>m.content)
     const result=generateReply({prompt,model:chosenModel,turn:history.length+1,previousPrompt:history.at(-1),
       history,lastReply:old?.content??latest?.content,locale:lang,
       recentJokes:messages.flatMap(m=>m.joke?[m.joke]:[]).slice(-4),regen:retry?++turnCount.current:0})
-    const chat={...active,model:chosenModel,title:active.title||(safe?(zh?'私人对话':'Private chat'):Array.from(prompt).slice(0,36).join('')),updatedAt:Date.now(),messages:retry?base:[...base,user]}
+    if(result.sensitive)user.sensitive=true
+    const chat={...active,model:chosenModel,title:active.title||(result.sensitive?(zh?'私人对话':'Private chat'):Array.from(prompt).slice(0,36).join('')),updatedAt:Date.now(),messages:retry?base:[...base,user]}
     const job:Run={chat,user,old,model:chosenModel,thinking:result.thinking,partial:'',abort:new AbortController(),started:performance.now()}
     run.current=job
     setAnnounce('')
@@ -310,12 +320,13 @@ export default function App(){
     run.current?.abort.abort()
     run.current=undefined
     setLive(undefined)
-    for(const c of chats)void persist(c,[],'remove')
+    clearSaved()
     setUndo(undefined)
     try { localStorage.removeItem('yesgpt-chats') } catch { /* blocked */ }
     setDrafts({})
     const blank=fresh(model)
     setBlanks([blank])
+    setFallback(fresh(model))
     select(blank.id)
     setQuery('')
     setNotice(zh?'已清空本页和已保存的聊天':'Current and saved chats cleared')
@@ -325,7 +336,7 @@ export default function App(){
     try{await navigator.clipboard.writeText(value);setNotice(zh?'已复制':'Copied')}
     catch{setCopyText(value);setPanel('copy')}
   }
-  const close=()=>setPanel(undefined)
+  const close=()=>{setPanel(undefined);setShare([]);setCopyText('');setChosen(undefined)}
   const names={
     about:zh?'设置与隐私':'Settings & privacy',clear:zh?'清空聊天？':'Clear chats?',
     card:zh?'预览分享卡片':'Preview card',more:zh?'聊天选项':'Chat options',

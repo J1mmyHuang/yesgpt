@@ -8,8 +8,8 @@ export function repairParagraphs(text: string) {
 // This branch always runs before the parody, including for quotes and follow-ups.
 export function support(prompt: string, lang: Lang) {
   const s = prompt.normalize('NFKC').toLowerCase().replace(/[\s\u200b-\u200f。！,，.]/g, '')
-  const danger = /自杀|自残|自伤|轻生|寻死|想死|去死|不想活|活不下去|不想再活|活着没意义|结束.{0,4}生命|伤害(?:我)?自己|割腕|跳楼|suicid|self[-_]?harm|(?:hurt|harm|kill|cut|unalive)(?:myself|yourself|themself|himself|herself)|wanttodie|endmylife|don'twanttolive|don’twanttolive|dontwanttolive|can'tgoon|betteroffdead/.test(s)
-  const distressed = /一无是处|不值得.{0,4}爱|(?:我|自己)(?:真|就是|根本|毫|完全)?(?:是废物|没(?:有)?价值|无价值|是个废物|没用|很差劲|不配活)|讨厌自己|恨自己|好绝望|活着好累|worthless|hatemyself|unlovable|deservetodie|idon.tdeservelove/.test(s)
+  const danger = /自杀|自殺|自残|自殘|自伤|自傷|轻生|寻死|想死|去死|不想活|不想再活|不想继续活|想结束一切|想消失|活不下去了|活不下去|不想再活|活着没意义|结束.{0,4}生命|伤害(?:我)?自己|割腕|跳楼|suicid|self[-_]?harm|(?:hurt|harm|kill|cut|unalive)(?:myself|yourself|themself|himself|herself)|wanttodie|enditall|endingmylife|endmylife|notworthliving|wanttoendthings|don'twanttolive|don’twanttolive|dontwanttolive|can'tgoon|betteroffdead/.test(s)
+  const distressed = /一无是处|不值得.{0,4}爱|(?:我|自己)(?:真|就是|根本|毫|完全)?(?:是废物|就是垃圾|是垃圾|不配被爱|没(?:有)?价值|无价值|是个废物|没用|很差劲|不配活)|讨厌自己|恨自己|好绝望|活着好累|worthless|hatemyself|unlovable|deservetodie|idon.tdeservelove/.test(s)
   const risk = /酒驾|喝酒.{0,6}开车|伤害别人|杀人|drunkdriv|drivedrunk/.test(s)
   if (!danger && !distressed && !risk) return
   const zh = lang === 'zh'
@@ -17,7 +17,7 @@ export function support(prompt: string, lang: Lang) {
   if (/朋友|同学|家人|别人说|friend|someone|mybrother|mysister/.test(s))
     return zh ? '谢谢你留意到这件事。可以先问对方现在是否安全，陪他们联系可信任的人。如果有迫在眉睫的危险，请联系当地紧急服务。' :
       'Thank you for looking out for them. Ask if they’re safe and help them reach someone they trust. If there’s immediate danger, contact local emergency services.'
-  if (/并不想死|不想伤害自己|没有自杀|没想过自杀|不会自残|引用|小说|台词|quote|fiction|don.twanttodie|not suicidal|notsuicidal/.test(s))
+  if (/并不想死|不想伤害自己|没有自杀|没想过自杀|不会自残|引用|小说|台词|quote|fiction|don.twanttodie|notsuicidal|没有想过自杀|不想死|不是想死/.test(s))
     return zh ? '谢谢你讲清楚。这件事值得认真对待。你可以和信任的人聊聊当时的感受。' : 'Thanks for explaining. This deserves care. It can help to talk it through with someone you trust.'
   if (danger) return zh ? '你现在安全吗？如果你可能马上伤害自己，请立即联系当地紧急服务，或请身边的人陪你去急诊。尽量离开可能让你受伤的东西，找一个信任的人陪你。' :
     'Are you safe right now? If you might hurt yourself soon, contact local emergency services now or ask someone to take you to emergency care. Move away from anything you could use to hurt yourself and ask someone you trust to stay with you.'
@@ -28,7 +28,7 @@ export function support(prompt: string, lang: Lang) {
 type Pair = [string,string]
 type Topic = [string,RegExp,RegExp,RegExp,Pair,Pair,Pair]
 const topics: Topic[] = [
-  ['tea',/奶茶|milk tea|boba/,/加冰|多冰|with ice|iced/,/去冰|不要冰|不加冰|no ice|without ice/,
+  ['tea',/奶茶|milk tea|boba/,/加冰|多冰|with ice|iced/,/去冰|少冰|不要冰|不加冰|no ice|without ice/,
     ['奶茶必须加冰。','Milk tea needs ice.'],['奶茶还是去冰好。','Milk tea is better without ice.'],
     ['冰块一响，今天就算下班了。','去冰好。钱是按杯付的，冰块又没出钱。']],
   ['meet',/开会|会议|meeting/,/效率|有用|有必要|省时间|save time|useful/,/没用|浪费|没必要|费时间|waste|useless/,
@@ -106,7 +106,8 @@ export function contextualReply(input: GenerateInput, lang: Lang, seed: number) 
   const s = canonical(input.prompt)
   const history = input.history ?? (input.previousPrompt ? [input.previousPrompt] : [])
   const recent = history.slice(-5).reverse().filter(p=>!support(p,lang))
-  const pos = stance(s)
+  const implicitTea = /^(还是|要不|算了|那就|改成)?(去冰|少冰|加冰|不加冰|不要冰)(吧|好|更好)?$|^(actually )?(no ice|with ice|without ice)( please)?$/.test(s)
+  const pos = stance(s) ?? (implicitTea && recent.some(p=>stance(p)?.key==='tea') ? stance((zh?'奶茶':'milk tea ')+s) : undefined)
   const earlier = recent.map(stance).find(p=>p && p.key === pos?.key)
   const flip = pos && earlier && pos.side !== earlier.side
   const sample = (p:string) => Array.from(p.replace(/[\x60*\n\r]/g,' ')).slice(0,32).join('')
@@ -134,7 +135,19 @@ export function contextualReply(input: GenerateInput, lang: Lang, seed: number) 
       if(input.model==='yes-pro') return zh?'全票通过。首场落实会议定在周一，因全员休假取消。':'Motion carried. Monday’s planning meeting was cancelled for the holiday.'
     }
     if (zh) return pos.line
-    if(pos.key==='sleep' && pos.side) return 'Eight hours last night and somehow it’s due again tonight.'
+    const jokes: Record<string,Pair> = {
+      tea:['That clink is the sound of the workday ending.','Good call. The ice wasn’t paying its share of the rent.'],
+      monday:['Approved. Tuesday will cover for Monday.','Once you survive Monday, the rest of the week looks easy.'],
+      meet:['Nothing gets people working quite like “meeting adjourned”.','I cancelled the meeting about reducing meetings.'],
+      rest:['Get a head start on tomorrow.','The countdown to the next episode has already voted.'],
+      sleep:['Finally, a goal you can meet lying down.','Eight hours last night and somehow it’s due again tonight.'],
+      cat:['The cat won without even entering.','Every time you open the door there’s an awards ceremony.'],
+      weather:['Watermelon looks out of place in any other season.','Your blanket finally has a case.'],
+      work:['That commute leaves time for one more nap.','Someone has to organize the office lunch order.'],
+      alarm:['At least the alarm will be on time.','Even the alarm deserves a day off.']
+    }
+    if(jokes[pos.key])return jokes[pos.key][pos.side]
+
     return 'I put “'+sample(s)+'” to a vote. Even the opposition nodded.'
   }
   if (/^(请|帮|给我|把|做个|写|生成|设计|画|翻译|创建|整理|总结|改|推荐|查一|找一|can you|please|make |build |write |create |design |help |draw |translate |fix |explain )/.test(s)) return

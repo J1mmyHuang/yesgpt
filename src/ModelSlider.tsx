@@ -1,5 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
-import type {PointerEvent,ReactNode} from 'react'
+import type {CSSProperties,PointerEvent,ReactNode} from 'react'
 import type {Lang,ModelId} from './types'
 import {MODELS} from './engine/library'
 
@@ -26,8 +26,8 @@ const sparks=Array.from({length:22},(_,i)=>(
 ))
 
 const burst=Array.from({length:16},(_,i)=>(
-  <span key={i} style={{transform:'rotate('+i*22.5+'deg)'}}>
-    <b style={{animationDelay:(i%4)*12+'ms'}}/>
+  <span key={i} style={{transform:'rotate('+(i*22.5+(i*7%11)-5)+'deg)'}}>
+    <b style={{'--distance':(12+i*5%8)+'px','--lag':(i%3)*6+'ms'} as CSSProperties}/>
   </span>
 ))
 
@@ -134,7 +134,7 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,lastAstra,childr
   const selected=levels.findIndex(level=>level.model===model)
   const [preview,setPreview]=useState<number|null>(null)
   const [hint,setHint]=useState(0)
-  const [pop,setPop]=useState(false)
+  const [pop,setPop]=useState<number|null>(null)
   const [listing,setListing]=useState(false)
   const [hover,setHover]=useState<number|null>(null)
   const navigation=useRef<HTMLButtonElement>(null)
@@ -179,7 +179,9 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,lastAstra,childr
       motion.current=Array.from(rail.current.parentElement!.querySelectorAll('.effort-carriage'),
         part=>part.animate(frames,{duration:360}))
     }
-    setPop(nearest===last&&selected!==last)
+    // Time the pulse to the thumb's arrival. Dragging has already done the travel.
+    const delay=tap&&!requested?265:preview!==null?0:155
+    setPop(nearest===last&&selected!==last?delay:null)
     choose(levels[nearest].model!)
     setHint(old=>requested?0:old+1)
   }
@@ -198,12 +200,12 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,lastAstra,childr
     }}>{children}</Families>
   return <section className="effort" data-pro={pro}>
     <div className="effort-head">
-      <button type="button" className="fast" aria-pressed={fast} aria-label="Fast" title="Fast" onClick={toggle}><Bolt/></button>
-      <button type="button" ref={navigation} className="model-family" aria-label={(zh?'选择模型，':'Choose model, ')+(selected<0?label:'6.3 Astra')} onClick={()=>{setHint(0);setPop(false);setHover(null);setListing(true)}}>
+      <button type="button" className="fast" aria-pressed={fast} aria-label="Fast" data-tip="Fast" onClick={toggle}><Bolt/></button>
+      <button type="button" ref={navigation} className="model-family" aria-label={(zh?'选择模型，':'Choose model, ')+(selected<0?label:'6.3 Astra')} onClick={()=>{setHint(0);setPop(null);setHover(null);setListing(true)}}>
         <strong key={label}>{label}</strong>
         <span>{selected<0&&preview===null?(zh?'旧版模型':'Legacy'):'6.3 Astra'}<svg viewBox="0 0 12 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="m3 2 6 6-6 6"/></svg></span>
       </button>
-      <button type="button" className="effort-reset" title={zh?'恢复默认设置':'Reset to defaults'} aria-label={zh?'恢复默认设置':'Reset to defaults'}
+      <button type="button" className="effort-reset" data-tip={zh?'恢复默认设置':'Reset to defaults'} aria-label={zh?'恢复默认设置':'Reset to defaults'}
         onClick={()=>{commit(0);if(fast)toggle()}}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/>
@@ -220,12 +222,10 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,lastAstra,childr
           </div>
         </div>
         <div className="effort-carriage cap" style={{transform:'translateX('+position/last*100+'%)'}}>
-          <div className="effort-thumb">
-            {pop&&pro&&<div className="pro-pop" onAnimationEnd={e=>{
-              if(e.animationName==='pro-flash')setPop(false)
-            }}>{burst}</div>}
-          </div>
+          <div className="effort-thumb"/>
         </div>
+        {pop!==null&&pro&&<div className="pro-pop" style={{'--landing':pop+'ms'} as CSSProperties}
+          onAnimationEnd={e=>{if(e.animationName==='pro-flash')setPop(null)}}>{burst}</div>}
         <div className="effort-marks" ref={rail}>{levels.map((l,i)=><i key={l.en} className={(hover===i?'pointed ':'')+(i<position?'filled':'')} style={{left:i/last*100+'%'}}/>)}</div>
       </div>
       <input type="range" min={0} max={stops.length-1} step={1} value={nativeIndex}
@@ -235,7 +235,7 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,lastAstra,childr
           e.preventDefault()
           if(!composingMessage())e.currentTarget.focus({preventScroll:true})
           stopMotion()
-          setPop(false)
+          setPop(null)
           setHover(null)
           pointer.current={id:e.pointerId,start:e.clientX,moved:false}
           e.currentTarget.setPointerCapture(e.pointerId)
@@ -266,9 +266,9 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,lastAstra,childr
         }}
         onChange={e=>{if(pointer.current===null)commit(stops[e.currentTarget.valueAsNumber])}}/>
     </div>
-    <div className="effort-caption">
-      {pro&&<span id="pro-note">{zh?'不额外消耗任何额度':'Uses no extra credits'}</span>}
-    </div>
+    {pro&&<div className="effort-caption">
+      <span id="pro-note">{zh?'不额外消耗任何额度':'Uses no extra credits'}</span>
+    </div>}
     <div className="effort-status" role="status">
       {hint?<span key={hint} className="effort-toast">{zh?'你选这个 effort 也没用':'That effort won’t change my mind.'}</span>
         :busy?<span className="sr">{zh?'下条消息生效':'Applies next turn'}</span>:null}

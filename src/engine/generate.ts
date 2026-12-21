@@ -1,3 +1,4 @@
+import { aside } from './aside.ts'
 import { contextualReply, support } from './context.ts'
 import type { Archetype, GenerateInput, GenerateResult, Lang } from '../types'
 import { detectIntent, detectLang, hashString, pick } from './detect.ts'
@@ -41,7 +42,7 @@ export function generateReply(input: GenerateInput): GenerateResult {
   const lang = /[a-z\u3400-\u9fff]/i.test(input.prompt) ? detectLang(input.prompt) :
     (input.previousPrompt && /[a-z\u3400-\u9fff]/i.test(input.previousPrompt)
       ? detectLang(input.previousPrompt) : input.locale ?? 'en')
-  const safe = support(input.prompt,lang) ?? (input.previousPrompt && /^(真的|是的|对|怎么办|我该怎么办|想|嗯|是|yes|help|really|what now|how)[?？!！。]*$/i.test(input.prompt.trim()) ? support(input.previousPrompt,lang) : undefined)
+  const safe = support(input.prompt,lang) ?? (input.previousPrompt && /^(真的|你确定吗?|确定吗?|are you sure|你真的确定吗|是的|对|怎么办|我该怎么办|想|嗯|是|yes|help|really|what now|how)[?？!！。]*$/i.test(input.prompt.trim()) ? support(input.previousPrompt,lang) : undefined)
   if (safe) return {lang, intent:'default', archetype:'hype', thinking:'', reply:safe, thinkSeconds:0, sensitive:true}
   const intent = detectIntent(input.prompt)
   const seed =
@@ -58,6 +59,11 @@ export function generateReply(input: GenerateInput): GenerateResult {
     ? lang==='zh' ? '刚才你说反过来的时候，我就觉得你很有道理。现在更有道理了。' :
       'I agreed when you said the opposite, too. This version is even better.'
     : ''
+  const previous = input.previousPrompt ?? input.history?.at(-1)
+  if (intent==='default' && !starter && !(previous && support(previous,lang))) {
+    const beat=aside(input,lang,seed)
+    if(beat) return {lang,intent,archetype,thinking,...beat,thinkSeconds:thinkSecondsFor(input.model,seed)}
+  }
   const body = intentBody(intent, lang, seed, input.turn)
   const opener = pick(OPENERS[lang], seed, 2)
   const extra = intent === 'default' && input.turn > 1 ? escalation : ''

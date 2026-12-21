@@ -324,13 +324,23 @@ export default function App(){
     if(result.thinkSeconds&&!reduced())await pause(result.thinkSeconds*280)
     if(job.abort.signal.aborted)return
     if(!result.sensitive&&!reduced()){
-      const units=typeof Intl.Segmenter==='function'?Array.from(new Intl.Segmenter(lang,{granularity:'grapheme'}).segment(result.reply),s=>s.segment):Array.from(result.reply)
-      const step=Math.max(chosenModel==='yes-instant'?4:2,Math.ceil(units.length/80))
-      for(let i=0;i<units.length;i+=step){
-        if(job.abort.signal.aborted)return
-        job.partial+=units.slice(i,i+step).join('')
-        setLive({...job})
-        await pause(28)
+      // Give the punchline a beat after the apparently complete answer.
+      const parts=result.joke?.startsWith('aside-') ? result.reply.split('\n\n') : [result.reply]
+      const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(lang,{granularity:'grapheme'}):null
+      for(const [part,text] of parts.entries()){
+        if(part){
+          await pause(420)
+          if(job.abort.signal.aborted)return
+          job.partial+='\n\n'
+        }
+        const units=segmenter?Array.from(segmenter.segment(text),s=>s.segment):Array.from(text)
+        const step=Math.max(part?2:chosenModel==='yes-instant'?4:2,Math.ceil(units.length/80))
+        for(let i=0;i<units.length;i+=step){
+          if(job.abort.signal.aborted)return
+          job.partial+=units.slice(i,i+step).join('')
+          setLive({...job})
+          await pause(28)
+        }
       }
     }
     job.partial=result.reply

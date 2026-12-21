@@ -303,6 +303,8 @@ async function test(){
   await keys.keyboard.press('Control+Shift+o')
   await keys.waitForFunction(()=>document.querySelector('.composer textarea').value==='')
   await keys.keyboard.press('/')
+  assert.equal(await area.inputValue(),'/')
+  assert(await area.evaluate(t=>t===document.activeElement))
   await keys.waitForSelector('#commands')
   await keys.keyboard.press('ArrowDown')
   await keys.keyboard.press('Tab')

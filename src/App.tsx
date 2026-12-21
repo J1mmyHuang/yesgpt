@@ -353,6 +353,7 @@ export default function App(){
     setAway(false)
     dismiss(false)
     setHighlight(0)
+    setTyping(document.activeElement===input.current)
     input.current?.setSelectionRange(draft.start,draft.end)
   },[id,ready])
   function bottom(){
@@ -610,6 +611,8 @@ export default function App(){
     return ()=>document.removeEventListener('keydown',handleShortcut)
   })
   function changeText(value:string,start=value.length,end=start){
+    // Native dialogs can restore the editor's focus during React's unmount.
+    if(document.activeElement===input.current)setTyping(true)
     setMenu(false)
     dismiss(false)
     setHighlight(0)
@@ -735,10 +738,10 @@ export default function App(){
                 {!human&&<div className="actions">
                   <button aria-label={zh?'复制':'Copy'} title={copied===m.id?(zh?'已复制':'Copied'):(zh?'复制':'Copy')} onClick={()=>copy(m)}>{copied===m.id?<span aria-hidden="true">✓</span>:<CopyIcon/>}</button>
                   {!m.sensitive&&<>
-                    <button aria-label={zh?'喜欢':'Like'} onClick={()=>setNotice(zh?'这条好评我也同意。':'I agree with this rating.')}><UpIcon/></button>
-                    <button aria-label={zh?'不喜欢':'Dislike'} onClick={()=>setNotice(thumbsDownMessage(lang))}><DownIcon/></button>
-                    {last&&items[i-1]?.role==='user'&&<button disabled={isBusy} aria-label={zh?'重新生成':'Regenerate'} onClick={()=>send(items[i-1].content,true)}><RegenIcon/></button>}
-                    {!temporary&&!m.stopped&&card.length>=2&&!card.some(x=>x.sensitive||x.stopped)&&<button className="share" aria-label={names.card} onClick={()=>{setShare(card);setPanel('card')}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 15V3m-5 5 5-5 5 5M5 12H3v8h18v-8h-2"/></svg></button>}
+                    <button title={zh?'喜欢':'Like'} aria-label={zh?'喜欢':'Like'} onClick={()=>setNotice(zh?'这条好评我也同意。':'I agree with this rating.')}><UpIcon/></button>
+                    <button title={zh?'不喜欢':'Dislike'} aria-label={zh?'不喜欢':'Dislike'} onClick={()=>setNotice(thumbsDownMessage(lang))}><DownIcon/></button>
+                    {last&&items[i-1]?.role==='user'&&<button disabled={isBusy} title={zh?'重新生成':'Regenerate'} aria-label={zh?'重新生成':'Regenerate'} onClick={()=>send(items[i-1].content,true)}><RegenIcon/></button>}
+                    {!temporary&&!m.stopped&&card.length>=2&&!card.some(x=>x.sensitive||x.stopped)&&<button className="share" title={names.card} aria-label={names.card} onClick={()=>{setShare(card);setPanel('card')}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 15V3m-5 5 5-5 5 5M5 12H3v8h18v-8h-2"/></svg></button>}
                   </>}
                   {m.model&&<small>{modelName(m.model).replace('YesGPT','').trim()}</small>}
                 </div>}

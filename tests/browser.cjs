@@ -291,7 +291,8 @@ async function test(){
     assert.equal(await page.locator('.pro-sparks').isVisible(),false)
     assert.equal(await page.locator('.effort-scale').evaluate(el=>getComputedStyle(el,'::after').animationName),'none')
     await page.keyboard.press('Escape')
-    await page.click('.disclaimer')
+    await side(page)
+    await page.click('.settings')
     await page.locator('dialog .row').first().click()
     const manual=expected==='en'?'zh-CN':'en'
     await page.waitForFunction(lang=>document.documentElement.lang===lang,manual)

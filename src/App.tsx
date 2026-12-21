@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { Bolt, ModelSlider } from './ModelSlider'
+import { Tooltip } from './Tooltip'
 import { Picker } from './Picker'
 import { LiveThought } from './LiveThought'
 import { suggestions, parseCommand } from './commands'
@@ -170,7 +171,7 @@ export default function App(){
   const home=!messages.length&&!current
   const latest=messages.at(-1)
   const draft=temporary?privateDraft:(drafts[id]??emptyDraft)
-  const counter=latest?.role==='assistant'&&!latest.stopped&&!latest.sensitive&&!current&&!draft.text
+  const counter=latest?.role==='assistant'&&!latest.stopped&&!latest.sensitive&&!live&&!draft.text&&!wideEditor
     ?counterFor(messages.at(-2)?.content??''):undefined
   const visible=list.filter(c=>!query.trim()||[c.title,...c.messages.map(m=>m.content)].some(t=>t.toLowerCase().includes(query.trim().toLowerCase())))
   const title=(chat:Chat)=>chat.title||(zh?'草稿':'Draft')
@@ -555,7 +556,7 @@ export default function App(){
     [zh?'快捷命令':'Commands','/']
   ]
   const filteredBindings=bindings.filter(row=>row.join(' ').toLowerCase().includes(shortcutFilter.trim().toLowerCase()))
-  const searchButton=<button className="icon-btn search-trigger" title={names.search+' · '+mod+' K'} aria-label={names.search} onClick={()=>{setMenu(false);setQuery('');setPanel('search')}}>
+  const searchButton=<button className="icon-btn search-trigger" data-tip={names.search} data-keys={mod+' K'} aria-label={names.search} onClick={()=>{setMenu(false);setQuery('');setPanel('search')}}>
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
   </button>
   function toggleTemporary(){
@@ -644,8 +645,31 @@ export default function App(){
     }else setNotice([cmd.model&&modelName(cmd.model),cmd.fast===undefined?'':cmd.fast?'Fast':zh?'标准速度':'Standard'].filter(Boolean).join(' · '))
     requestAnimationFrame(()=>input.current?.focus())
   }
+  function acceptCounter(){
+    if(!counter)return
+    changeText(counter)
+    input.current?.focus({preventScroll:true})
+  }
+  // Some virtual keyboards send only beforeinput for a space.
+  useEffect(()=>{
+    const area=input.current
+    if(!counter||!area)return
+    function space(e:InputEvent){
+      if(!e.isComposing&&e.cancelable&&e.inputType==='insertText'&&e.data===' '&&!area?.value){
+        e.preventDefault()
+        acceptCounter()
+      }
+    }
+    area.addEventListener('beforeinput',space)
+    return ()=>area.removeEventListener('beforeinput',space)
+  },[counter,id])
   function commandKey(e:React.KeyboardEvent<HTMLTextAreaElement>){
     if(e.nativeEvent.isComposing||e.keyCode===229||e.shiftKey||e.altKey||e.metaKey||e.ctrlKey)return
+    if(counter&&e.key===' '){
+      e.preventDefault()
+      acceptCounter()
+      return
+    }
     if(showCommands){
       if(e.key==='Escape'){e.preventDefault();dismiss(true);return}
       if(e.key==='ArrowDown'||e.key==='ArrowUp'){
@@ -687,10 +711,10 @@ export default function App(){
           YesGPT <ChevronIcon/>
         </button>
         {searchButton}
-        <button ref={closeSide} className="icon-btn" onClick={()=>toggleSide(false)} aria-label={zh?'收起侧栏':'Close sidebar'}><PanelIcon/></button>
+        <button ref={closeSide} data-tip={zh?'收起侧栏':'Close sidebar'} data-keys={mod+' Shift S'} className="icon-btn" onClick={()=>toggleSide(false)} aria-label={zh?'收起侧栏':'Close sidebar'}><PanelIcon/></button>
       </div>
       <div className="nav">
-        <button className="new-chat" aria-current={home&&!temporary?'page':undefined} title={mod+' + Shift + O'} onClick={()=>newChat()}><EditIcon/>{labelNew}</button>
+        <button className="new-chat" aria-current={home&&!temporary?'page':undefined} data-tip={labelNew} data-keys={mod+' Shift O'} onClick={()=>newChat()}><EditIcon/>{labelNew}</button>
       </div>
       <div className="chat-list">
         {!!pinned.length&&<><div className="sidebar-label">{zh?'置顶':'Pinned'}</div>{pinned.map(historyRow)}</>}
@@ -699,15 +723,15 @@ export default function App(){
       <div className="sidebar-foot">
         <button className="ghost settings" onClick={()=>setPanel('about')}><Mark size={28}/>{names.about}</button>
         <a className="ghost source" href="https://github.com/J1mmyHuang/yesgpt" target="_blank" rel="noreferrer"
-          aria-label={zh?'源码':'Source'} title="GitHub">
+          aria-label={zh?'源码':'Source'} data-tip="GitHub">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>
         </a>
       </div>
     </aside>
     {hideSide&&<button className="scrim" tabIndex={-1} onClick={()=>toggleSide(false)} aria-label={zh?'关闭侧栏':'Dismiss sidebar'}/>}
     {!sidebar&&!small&&<nav className="rail" aria-label={zh?'快捷导航':'Navigation'}>
-      <button className="icon-btn" aria-label={zh?'展开侧栏':'Open sidebar'} onClick={()=>toggleSide(true)}><PanelIcon/></button>
-      <button className="icon-btn" aria-label={labelNew} onClick={()=>newChat()}><EditIcon/></button>
+      <button className="icon-btn" data-tip={zh?'展开侧栏':'Open sidebar'} data-keys={mod+' Shift S'} aria-label={zh?'展开侧栏':'Open sidebar'} onClick={()=>toggleSide(true)}><PanelIcon/></button>
+      <button className="icon-btn" data-tip={labelNew} data-keys={mod+' Shift O'} aria-label={labelNew} onClick={()=>newChat()}><EditIcon/></button>
       {searchButton}
       <button className="icon-btn" aria-label={names.about} onClick={()=>setPanel('about')}><Mark size={26}/></button>
     </nav>}
@@ -718,9 +742,9 @@ export default function App(){
           {small&&<span className="model-name">YesGPT</span>}
         </div>
         <div className="bar-actions">
-          {!temporary&&(small||!home)&&<button className="icon-btn new-regular" onClick={()=>newChat()} aria-label={labelNew}><EditIcon/></button>}
+          {!temporary&&(small||!home)&&<button className="icon-btn new-regular" onClick={()=>newChat()} data-tip={labelNew} data-keys={mod+' Shift O'} aria-label={labelNew}><EditIcon/></button>}
           {(temporary||small)&&themeButton}
-          <button className={temporary?'end-temp':'icon-btn temp'} title={tempLabel+' ('+mod+' + Shift + Y)'}
+          <button className={temporary?'end-temp':'icon-btn temp'} data-tip={tempLabel} data-keys={mod+' Shift Y'}
             aria-label={tempLabel} aria-keyshortcuts="Control+Shift+Y Meta+Shift+Y" onClick={toggleTemporary}>
             <PrivateIcon/>{temporary&&(zh?'结束':'End')}
           </button>
@@ -745,18 +769,18 @@ export default function App(){
                 <Body message={m}/>
                 {!human&&m.stopped&&<small>{zh?'已停止':'Stopped'}</small>}
                 {!human&&<div className="actions">
-                  <button aria-label={zh?'复制':'Copy'} title={copied===m.id?(zh?'已复制':'Copied'):(zh?'复制':'Copy')} onClick={()=>copy(m)}>{copied===m.id?<span aria-hidden="true">✓</span>:<CopyIcon/>}</button>
+                  <button aria-label={zh?'复制':'Copy'} data-tip={copied===m.id?(zh?'已复制':'Copied'):(zh?'复制':'Copy')} onClick={()=>copy(m)}>{copied===m.id?<span aria-hidden="true">✓</span>:<CopyIcon/>}</button>
                   {!m.sensitive&&<>
-                    <button title={zh?'喜欢':'Like'} aria-label={zh?'喜欢':'Like'} onClick={()=>setNotice(zh?'这条好评我也同意。':'I agree with this rating.')}><UpIcon/></button>
-                    <button title={zh?'不喜欢':'Dislike'} aria-label={zh?'不喜欢':'Dislike'} onClick={()=>setNotice(thumbsDownMessage(lang))}><DownIcon/></button>
-                    {last&&items[i-1]?.role==='user'&&<button disabled={isBusy} title={zh?'重新生成':'Regenerate'} aria-label={zh?'重新生成':'Regenerate'} onClick={()=>send(items[i-1].content,true)}><RegenIcon/></button>}
-                    {!temporary&&!m.stopped&&card.length>=2&&!card.some(x=>x.sensitive||x.stopped)&&<button className="share" title={names.card} aria-label={names.card} onClick={()=>{setShare(card);setPanel('card')}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 15V3m-5 5 5-5 5 5M5 12H3v8h18v-8h-2"/></svg></button>}
+                    <button data-tip={zh?'喜欢':'Like'} aria-label={zh?'喜欢':'Like'} onClick={()=>setNotice(zh?'这条好评我也同意。':'I agree with this rating.')}><UpIcon/></button>
+                    <button data-tip={zh?'不喜欢':'Dislike'} aria-label={zh?'不喜欢':'Dislike'} onClick={()=>setNotice(thumbsDownMessage(lang))}><DownIcon/></button>
+                    {last&&items[i-1]?.role==='user'&&<button disabled={isBusy} data-tip={zh?'重新生成':'Regenerate'} aria-label={zh?'重新生成':'Regenerate'} onClick={()=>send(items[i-1].content,true)}><RegenIcon/></button>}
+                    {!temporary&&!m.stopped&&card.length>=2&&!card.some(x=>x.sensitive||x.stopped)&&<button className="share" data-tip={names.card} aria-label={names.card} onClick={()=>{setShare(card);setPanel('card')}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 15V3m-5 5 5-5 5 5M5 12H3v8h18v-8h-2"/></svg></button>}
                   </>}
                   {m.model&&<small>{modelName(m.model).replace('YesGPT','').trim()}</small>}
                 </div>}
                 {human&&!m.sensitive&&<div className="prompt-tools">
-                  <button type="button" title={zh?'复制':'Copy'} aria-label={zh?'复制问题':'Copy prompt'} onClick={()=>copy(m)}>{copied===m.id?'✓':<CopyIcon/>}</button>
-                  {!draft.text&&!isBusy&&<button type="button" title={zh?'重新编辑':'Edit as new prompt'} aria-label={zh?'重新编辑':'Edit as new prompt'} onClick={()=>{
+                  <button type="button" data-tip={zh?'复制':'Copy'} aria-label={zh?'复制问题':'Copy prompt'} onClick={()=>copy(m)}>{copied===m.id?'✓':<CopyIcon/>}</button>
+                  {!draft.text&&!isBusy&&<button type="button" data-tip={zh?'重新编辑':'Edit as new prompt'} aria-label={zh?'重新编辑':'Edit as new prompt'} onClick={()=>{
                     // An earlier message can contain a slash command sent as plain text.
                     setDraft(m.content,m.content.length,m.content.length,m.content.startsWith('/'))
                     input.current?.focus()
@@ -777,30 +801,39 @@ export default function App(){
         {home&&temporary&&<div className="private-mark"><PrivateIcon/></div>}
         {home&&<h1>{active.temporary?(zh?'临时聊天':'Temporary chat'):(zh?'今天想让我赞同什么？':'What can I agree with today?')}</h1>}
         {home&&temporary&&<p className="private-hint">{zh?'这次点头只算当场有效。切换聊天或刷新后，消息和草稿都会消失。':'This nod stays between us. Switching chats or reloading clears the messages and draft.'}</p>}
-        {counter&&!isBusy&&<div className="counter"><button className="chip" onClick={()=>send(counter)}>{zh?'改口试试':'Change your mind'} ↻ {counter}</button></div>}
         {live&&!current&&<button className="background-job ghost" onClick={()=>select(live.chat.id)}>{zh?'另一条聊天正在生成，点击返回':'Generating in another chat · Return'}</button>}
         <form className="composer" onSubmit={e=>{e.preventDefault();submit()}}>
-          <textarea key={temporary?.id??'regular'} autoComplete="off" ref={input} rows={1} aria-label={zh?'发送消息':'Message YesGPT'} placeholder={zh?'询问 YesGPT':'Ask YesGPT'}
+          <textarea key={temporary?.id??'regular'} autoComplete="off" ref={input} rows={1} aria-label={zh?'发送消息':'Message YesGPT'} placeholder={counter?'':zh?'询问 YesGPT':'Ask YesGPT'}
+            aria-describedby={counter?'inline-suggestion':undefined}
             aria-keyshortcuts="/" aria-autocomplete="list" aria-controls={showCommands?'commands':undefined}
             aria-activedescendant={showCommands?'cmd-'+index:undefined}
             onFocus={()=>setTyping(true)} onBlur={()=>setTyping(false)}
             value={draft.text} onChange={e=>changeText(e.target.value,e.target.selectionStart,e.target.selectionEnd)}
             onSelect={e=>{const t=e.currentTarget;if(t.value===draft.text&&(t.selectionStart!==draft.start||t.selectionEnd!==draft.end))setDraft(t.value,t.selectionStart,t.selectionEnd)}}
             onKeyDown={commandKey}/>
+          {counter&&<div id="inline-suggestion" className="inline-suggestion">
+            <span>{counter}</span>
+            <button type="button" onMouseDown={e=>e.preventDefault()} onClick={acceptCounter}
+              aria-label={zh?'按空格填入候选':'Press Space to accept suggestion'}><kbd>{zh?'空格':'Space'}</kbd></button>
+          </div>}
           {showCommands&&<Picker anchor={input} slash label={zh?'快捷命令':'Commands'}>
             {choices.map(([key,cn,en],j)=><button key={key} id={'cmd-'+j} type="button" role="option"
               aria-selected={index===j} tabIndex={-1} onMouseDown={e=>e.preventDefault()}
               onClick={()=>submit('/'+key)}><strong>/{key}</strong><span>{zh?cn:en}</span></button>)}
           </Picker>}
-          <button type="button" className="icon-btn expand-editor" aria-label={expandLabel} title={expandLabel} aria-pressed={wideEditor}
+          <button type="button" className="icon-btn expand-editor" aria-label={expandLabel} data-tip={expandLabel} aria-pressed={wideEditor}
             onMouseDown={e=>e.preventDefault()} onClick={()=>{setMenu(false);setWideEditor(v=>!v);input.current?.focus({preventScroll:true})}}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d={wideEditor?'M14 4v6h6M4 14h6v6M14 10l6-6M4 20l6-6':'M14 4h6v6M4 14v6h6M20 4l-6 6M4 20l6-6'}/>
             </svg>
           </button>
-          <button type="button" className="icon-btn ideas" aria-label={names.ideas} onClick={()=>setPanel('ideas')}><PlusIcon/></button>
+          <button type="button" className="icon-btn ideas" aria-label={zh?'加不了啥':'Nothing to add'}
+            data-tip={zh?'加不了啥':'Nothing to add'} onClick={()=>{
+              setMenu(false)
+              setNotice(zh?'加不了啥，你去睡一觉，脑子自己想吧。':'Nothing to add. Take a nap and let your brain handle it.')
+            }}><PlusIcon/></button>
           <div className="model-wrap" onMouseDown={e=>{if(document.activeElement===input.current&&small)e.preventDefault()}} onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setMenu(false)}}>
-            <button type="button" className="model-btn" aria-keyshortcuts="Control+Shift+M" title={(zh?'选择推理强度':'Choose effort')+' (Ctrl + Shift + M)'} aria-label={(zh?'选择模型，':'Choose model, ')+buttonLabel+(fast?', Fast':'')} aria-controls={menu?'models':undefined} ref={modelBtn} onClick={()=>setMenu(!menu)} aria-expanded={menu}>
+            <button type="button" className="model-btn" aria-keyshortcuts="Control+Shift+M" data-tip={zh?'选择推理强度':'Choose effort'} data-keys="Ctrl Shift M" aria-label={(zh?'选择模型，':'Choose model, ')+buttonLabel+(fast?', Fast':'')} aria-controls={menu?'models':undefined} ref={modelBtn} onClick={()=>setMenu(!menu)} aria-expanded={menu}>
               {fast&&<Bolt/>}{menu&&<span className="choose-effort">{zh?'选择推理强度':'Choose effort'}</span>}<span className="model-tag">{astra?<>6.3 Astra <span className={model==='yes-pro'?'pro-label':''}>{effort}</span></>:modeLabel}</span>
             </button>
             {menu&&<Picker anchor={modelBtn} label={zh?'选择模型':'Choose model'}>
@@ -810,11 +843,11 @@ export default function App(){
               </ModelSlider>
             </Picker>}
           </div>
-          <button type="button" className="icon-btn dictation" title={mic+' (Ctrl + Shift + D)'} aria-label={mic}
+          <button type="button" className="icon-btn dictation" data-tip={mic} data-keys="Ctrl Shift D" aria-label={mic}
             aria-keyshortcuts="Control+Shift+D" onClick={()=>unavailable(mic)}><MicIcon/></button>
           {current?<button type="button" className="send stop" aria-label={zh?'停止':'Stop'} onClick={()=>{if(run.current)finish(run.current,true)}}><StopIcon/></button>:
           draft.text.trim()?<button type="submit" className="send" aria-label={zh?'发送':'Send'} disabled={isBusy}><SendIcon/></button>:
-          <button type="button" className="send voice" title={voice} aria-label={voice} onClick={()=>unavailable(voice)}><VoiceIcon/></button>}
+          <button type="button" className="send voice" data-tip={voice} aria-label={voice} onClick={()=>unavailable(voice)}><VoiceIcon/></button>}
         </form>
         {home&&!temporary&&!draft.text&&!isBusy&&<div className="chips">
           {STARTERS.slice(0,3).map((item,i)=><button key={item.id} className="chip" onClick={()=>send(item[lang][0])}>
@@ -829,6 +862,7 @@ export default function App(){
     </main>
     <div className="sr" role="status" aria-live="polite" aria-atomic="true">{announce}</div>
     {undo&&<div className="toast" role="status">{zh?'已删除聊天':'Chat deleted'} <button onClick={restore}>{zh?'撤销':'Undo'}</button></div>}
+    <Tooltip/>
     {notice&&<div className="toast" role="status">{notice}</div>}
     {panel&&<Dialog key={panel} title={names[panel]} zh={zh} close={close}>
       {panel==='search'&&<>
@@ -895,6 +929,7 @@ export default function App(){
         {warning&&<p>{zh?'部分旧数据无法读取。清空前请备份原始数据。':'Some old data could not be read. Back up the original before clearing.'}</p>}
         <button className="row" onClick={()=>{const next=zh?'en':'zh';save('lang',next);setLang(next)}}>{zh?'语言 · English':'Language · 简体中文'}</button>
         <button className="row" onClick={()=>setPanel('shortcuts')}>{names.shortcuts} · {mod} /</button>
+        <button className="row" onClick={()=>setPanel('ideas')}>{names.ideas}</button>
         <button className="row" onClick={()=>setPanel('export')}>{names.export}</button>
         <button className="row delete" onClick={()=>setPanel('clear')}>{zh?'清空聊天':'Clear chats'}</button>
         <p><a href="https://www.daniellitt.com/research-preview/" target="_blank" rel="noreferrer">Daniel Litt · Claudn’t</a> · <a href="https://news.ycombinator.com/item?id=50972693" target="_blank" rel="noreferrer">Hacker News</a></p>

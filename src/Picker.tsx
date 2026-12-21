@@ -19,11 +19,15 @@ export function Picker({anchor,slash,label,children}:{
       // Keep the trigger tappable when an active conversation pins the form
       // to the keyboard. Dock only when there is room below the trigger.
       const short=bottom-y<500||innerHeight-(viewport?.height??innerHeight)>100
+      // Leave room for the Pro caption when deciding which edge to anchor to.
+      const extra=el.querySelector('.effort[data-pro=false]')?21:0
+      const wanted=el.scrollHeight+extra
       if(phone&&short&&bottom-edge.bottom>=120&&!el.querySelector('.families')){
         el.classList.add('docked')
         el.style.maxHeight=(bottom-y-8)+'px'
         const dockTop=bottom-el.offsetHeight
-        if(dockTop>=edge.bottom+6){
+        if(dockTop-extra>=edge.bottom+6){
+          el.dataset.room='true'
           el.style.left=(innerWidth-el.offsetWidth)/2+'px'
           el.style.top=dockTop+'px'
           return
@@ -32,8 +36,8 @@ export function Picker({anchor,slash,label,children}:{
       el.classList.remove('docked')
       const before=edge.top-y-20,after=bottom-edge.bottom-20
       const above=slash||phone
-        ?before>=Math.min(el.scrollHeight,340)||before>=after
-        :after<Math.min(144,el.scrollHeight)&&before>after
+        ?before>=Math.min(wanted,340)||before>=after
+        :after<Math.min(144,wanted)&&before>after
       el.style.maxHeight=Math.max(40,Math.min(420,above?before:after))+'px'
       // Fast and the model name resize the button toward the left. Anchor
       // the slider to its stable right edge so the marks stay under the pointer.
@@ -44,6 +48,8 @@ export function Picker({anchor,slash,label,children}:{
       const reserve=sidePanel?Math.min(260,Math.max(220,rightLimit-left)):0
       el.style.left=Math.max(10,Math.min(left,rightLimit-reserve))+'px'
       if(!slash){
+        el.dataset.room=String((above?before:after)>=wanted)
+        el.dataset.above=String(above)
         el.dataset.side=phone?'stack':'right'
         if(reserve)el.style.setProperty('--legacy-width',reserve+'px')
       }

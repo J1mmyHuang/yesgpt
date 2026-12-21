@@ -279,7 +279,9 @@ async function test(){
   console.log('Accent colors, keyboard, persistence and fallback')
   for(const width of [320,1366]){
     const ctx=await browser.newContext({locale:'en-US',viewport:{width,height:640},colorScheme:width===320?'dark':'light'})
-    const page=await open(ctx,()=>localStorage.setItem('yesgpt-accent','unknown'))
+    const page=await open(ctx,()=>{
+      if(!localStorage.getItem('yesgpt-accent'))localStorage.setItem('yesgpt-accent','unknown')
+    })
     const accent=()=>page.getAttribute('html','data-accent')
     assert.equal(await accent(),'blue')
     await page.click('.disclaimer')
@@ -292,6 +294,7 @@ async function test(){
     }
     await page.keyboard.press('ArrowLeft')
     assert.equal(await accent(),'purple')
+    assert.equal(await page.evaluate(()=>localStorage.getItem('yesgpt-accent')),'purple')
     await page.keyboard.press('Escape')
     await page.reload()
     await page.waitForSelector('.composer')

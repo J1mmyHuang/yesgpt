@@ -458,6 +458,7 @@ async function test(){
     assert.equal(await page.getAttribute('html','data-theme'),'dark')
     const selected=page.locator('.modes [aria-pressed=true]')
     assert.equal(await selected.count(),1)
+    await selected.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)))
     assert(await selected.evaluate(el=>{
       const style=getComputedStyle(el)
       return style.backgroundColor==='rgb(238, 237, 232)'&&style.color==='rgb(35, 34, 32)'&&getComputedStyle(el,'::before').content!=='none'

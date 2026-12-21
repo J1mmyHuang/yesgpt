@@ -27,8 +27,3 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/browser.cjs
-      - uses: actions/upload-artifact@v6
-        with:
-          name: yesgpt-dist
-          path: dist/
-          if-no-files-found: error

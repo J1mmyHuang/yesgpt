@@ -1,113 +1,163 @@
 # YesGPT
 
-[Try YesGPT · 打开网页](https://yesgpt.j1m.my/)
+**You’re right. Changed your mind? Even better.**<br>
+**你说得对。你刚才说反了？那你现在说得更对。**
 
-A bilingual parody chat that keeps taking your side, even when you change it. Try “Meetings save time.” Then select **Change your mind**.
+[Try YesGPT · 打开网页](https://yesgpt.j1m.my/) · [How to play · 玩法](#play) · [Disclaimer · 与我无关](#disclaimer) · [Run locally · 本地运行](#development)
 
-一款会陪你改口的双语戏仿聊天。先说「开会能提高效率」，再点「改口试试」。也可以试试「奶茶必须加冰」「还是去冰好」「你刚才怎么说的」。
+YesGPT is a bilingual parody of an overly agreeable chatbot. It builds replies in your browser from hand-written jokes and a few rules. No sign-in, API key or model download required.
 
-## Modes / 模式
+YesGPT 是一款中英双语的聊天戏仿网页，专门拿 AI 的过度迎合开玩笑。回复由浏览器里的规则和预写段子拼成。打开就能玩，连专家组都在本地。
 
-- **Instant** answers with a quick punchline. 一句接梗。
-- **High** considers the counterargument. 反方也站你这边。
-- **Pro** convenes a panel. Uses no extra credits. 交给专家组表决，不额外消耗任何额度。
-- **Classic modes / 经典模式** include 5.4, o3 and mini.
+> **你**　开会能提高效率。<br>
+> **YesGPT**　对，尤其是那种十五分钟就能决定下次开会时间的会。<br>
+> **你**　开会浪费时间。<br>
+> **YesGPT**　完全同意。我已经取消了那场讨论如何减少会议的会。
 
-Slide between **Instant**, **High** and **Pro**. Low, Medium, xHigh and Max show a quip and snap to the closest model. Use the lightning bolt for **Fast**, the center label for classic modes and the reset arrow for Instant at standard speed.
+<a id="play"></a>
 
-拖动滑块切换 **Instant、High 和 Pro**。Low、Medium、xHigh 和 Max 会弹出一句玩笑，滑回最近的可用档位。左上角闪电切换 **Fast**，点中间的模型名可选经典模式，右上角重置为标准速度的 Instant。
+## Try both sides · 亲自改一次口
 
-The interface follows the first English or Chinese preference in your browser and defaults to English. A language selected in Settings takes priority.
+1. Send **Meetings save time.** or **开会能提高效率。**
+2. When the opposite view appears in the empty composer, press **Space** or tap the keycap to fill it in. Type anything else to write your own reply.
+3. Send it, then ask **What did you say a minute ago?**
 
-界面按浏览器偏好顺序选择中文或英文，默认英文。设置中手动选择的语言优先。
+先发「开会能提高效率。」等输入框出现灰色候选，按**空格**或点一下「空格」键帽填入。你也可以直接打字。发出相反的观点后，再追问一句「你刚才怎么说的？」
 
-Choose an accent in **Settings & privacy**. The slider, Fast icon, send button and chat bubbles use your color. The preference stays in this browser.
+### Effort · 点头之前要想多久
 
-在**设置与隐私**里选择主题色，滑块、Fast 闪电、发送按钮和聊天气泡会一起换色。偏好保存在当前浏览器。
+| 6.3 Astra | What happens · 表演内容 | Standard · 标准 | Fast |
+| --- | --- | --- | --- |
+| Instant | Agrees before you finish · 话音未落，已经点头 | Immediate · 即时 | Immediate · 即时 |
+| High | Hears both sides, takes yours · 听完反方发言，反方也同意你 | 4–6 s | 1 s |
+| Pro | Calls a unanimous vote · 我、我本人和我自己，全票通过 | 8–12 s | 2 s |
 
-High waits 4–6 seconds and Pro waits 8–12 seconds. Fast shortens these to 1 and 2 seconds. Reduced motion skips the simulated wait and typing.
+The timer is part of the joke. Pro uses no extra credits. Reduced motion skips the wait and typing animation. Low, Medium, xHigh and Max offer a quip and snap to the nearest working position.
 
-High 模拟思考 4–6 秒，Pro 为 8–12 秒。开启 Fast 后分别缩短至 1 秒和 2 秒。系统开启减少动态效果时，直接显示完整回复。
+这些时间都是表演的一部分。Pro 不额外消耗任何额度。系统开启「减少动态效果」后会跳过等待和打字动画。选 Low、Medium、xHigh 或 Max 会收到一句吐槽，滑块自动弹回最近的可用档位。
 
-### Keyboard / 键盘命令
+- **⚡ Fast** shortens the pause. The reset arrow restores Instant at standard speed. 闪电加速，右上角重置为标准速度的 Instant。
+- **6.3 Astra → Legacy models / 旧版模型** opens 5.4, o3 and mini. All six modes are fictional. 点中间的模型名进入旧版菜单，六种模式均为虚构。
+- **Settings & privacy / 设置与隐私** lets you choose a theme, warmer background, accent color and language. 界面按浏览器偏好顺序选择中文或英文，默认英文，手动设置优先。
 
-Press **Ctrl + /** (Mac **⌘ + /**) for keyboard shortcuts. **Ctrl + Shift + M** opens the effort slider and **Ctrl + Shift + D** reveals the dictation joke. **Shift + Esc** focuses the composer. Use **Ctrl + Shift + Y** (Mac **⌘ + Shift + Y**) to enter or end temporary chat.
+### Keyboard · 键盘和斜杠命令
 
-按 **Ctrl + /**（Mac 用 **⌘ + /**）查看快捷键。**Ctrl + Shift + M** 打开推理滑块，**Ctrl + Shift + D** 触发听写彩蛋。**Shift + Esc** 聚焦输入框。**Ctrl + Shift + Y**（Mac 用 **⌘ + Shift + Y**）进入或结束临时聊天。
+| Action · 操作 | Shortcut · 快捷键 |
+| --- | --- |
+| Send / new line on desktop · 桌面发送 / 换行 | Enter / Shift + Enter |
+| New line / send on iPhone and iPad · 换行 / 发送 | Return / tap ↑ 点右侧箭头 |
+| All shortcuts · 快捷键列表 | Ctrl + / · Mac ⌘ + / |
+| Focus composer · 聚焦输入框 | Shift + Esc |
+| Effort slider · 推理强度 | Ctrl + Shift + M |
+| Temporary chat · 切换临时聊天 | Ctrl + Shift + Y · Mac ⌘ + Shift + Y |
+| Dictation joke · 听写彩蛋 | Ctrl + Shift + D |
 
-On iPhone and iPad, Return inserts a line break. Tap the arrow to send or tap a slash suggestion to run it.
+Type `/` to browse commands. On desktop, use ↑ ↓ to select, Tab to complete, Enter to run and Esc to dismiss. On iPhone and iPad, tap a suggestion to run it.
 
-On desktop, press Enter to send or Shift + Enter for a new line. Type `/` to browse commands. Use ↑ ↓ to select, Tab to complete, Enter to run or Esc to dismiss. Try `/pro /fast Are you sure?`.
+输入 `/` 查看命令，桌面用 ↑ ↓ 选择、Tab 补全、Enter 执行、Esc 收起。iPhone 和 iPad 上点选命令即可执行。试试 `/pro /fast 你确定吗？`。
 
-iPhone 和 iPad 上按回车换行，点右侧箭头发送，点选斜杠命令即可执行。
+| Commands · 命令 | Effect · 用途 |
+| --- | --- |
+| `/instant` · `/high` · `/pro` · `/5.4` · `/o3` · `/mini` | Choose a mode · 选择模式 |
+| `/fast` · `/standard` | Set the pace · 切换速度 |
+| `/skip` · `/stop` | Skip the wait / stop the reply · 跳过等待 / 停止回复 |
+| `/new` · `/temp` | Start a regular / temporary chat · 新建普通 / 临时聊天 |
 
-桌面端按 Enter 发送，Shift + Enter 换行。输入 `/` 查看命令列表，↑ ↓ 选择，Tab 补全，Enter 执行，Esc 收起。试试 `/pro /fast 你确定吗？`。
+Text after `/temp` opens as a temporary draft. `/temp` 后面的文字会带入临时聊天，等你亲自发送。
 
-- `/instant`, `/high`, `/pro`, `/5.4`, `/o3`, `/mini` — choose a model · 选择模型
-- `/fast`, `/standard` — set reply speed · 切换回复速度
-- `/skip`, `/stop` — skip the wait or stop generation · 跳过思考或停止回复
-- `/new`, `/temp` — start a regular or temporary chat · 新建普通或临时聊天
+## Privacy · 聊天记录去哪了
 
-Text after `/temp` opens as a temporary draft. `/temp` 后面的文字会带入临时聊天作为草稿。
+| Data · 数据 | Where it goes · 保存方式 |
+| --- | --- |
+| Regular chats · 普通聊天 | IndexedDB in this browser, synchronized between same-origin tabs · 当前浏览器的 IndexedDB，同源标签页同步 |
+| Preferences and regular drafts · 偏好和普通草稿 | Preferences in localStorage, regular drafts in sessionStorage · 偏好保存在本地，普通草稿随标签页会话保存 |
+| Temporary chats · 临时聊天 | In memory only, excluded from history, search and JSON export · 仅保存在内存，结束、切换聊天、刷新或离开网页时清除 |
+| Exports · 导出 | JSON from Settings or a local PNG preview of up to two turns · 设置中可导出 JSON，分享按钮可预览并保存最多两轮对话的 PNG |
 
-All six modes are fictional. Replies are assembled locally from rules and written material. Sensitive language can trigger a supportive response. Detection is limited and this app is for entertainment.
+Replies are generated locally. Hosting providers may receive ordinary web requests when the site loads. On shared devices, clear saved chats in Settings. If a storage warning appears, export anything important before leaving. Review screenshots and downloads before sharing.
 
-六种模式均为虚构。浏览器在本地根据规则和文案生成回复。部分敏感表达会触发关怀回应。规则识别有局限，网页仅供娱乐。
+回复在浏览器内生成。打开网页时，托管服务仍会收到正常的网页请求。共用设备上记得清空记录。看到存储异常提示时，请在离开前导出重要内容。截图和导出文件由你自行保管，分享前请检查隐私。
 
-## Privacy / 隐私
+## Inspiration & credits · 灵感与参考
 
-- Regular chats use IndexedDB. Tabs on the same origin synchronize saved messages. Preferences use localStorage. Drafts use sessionStorage.
-- Temporary chats and their drafts stay outside the history, search and JSON export. Ending a temporary chat, switching conversations or leaving the page discards its contents. Storage errors can also switch chat history to memory. Export important chats before leaving.
-- Settings include a JSON export and a clear action. The image button previews up to two turns before a local PNG download. Check for private information before sharing.
+- Daniel Litt’s [Claudn’t](https://www.daniellitt.com/research-preview/) inspired the premise. Claudn’t finds a reason to refuse. YesGPT finds a reason to agree. 感谢 Daniel Litt 的戏仿创意，以及 [Hacker News 上的讨论](https://news.ycombinator.com/item?id=50972693)。
+- The [ChatGPT web app](https://chatgpt.com/) was the visual and interaction reference for the sidebar, composer, effort slider, keyboard hints and mobile layout. 侧栏、输入框、推理强度滑块、快捷键提示和移动端布局均参考了 **ChatGPT 网页端**。
+- YesGPT is an independent parody. These references imply no sponsorship or endorsement. 本项目为独立戏仿作品。以上署名仅说明灵感来源，不能据此推定相关个人或机构参与、授权或背书。
 
-普通聊天存入当前浏览器的 IndexedDB，同源页面同步已保存的消息。偏好写入 localStorage，普通草稿按会话使用 sessionStorage。临时聊天与草稿只留在当前对话中，结束、切换聊天或离开网页即清除。历史列表、搜索和 JSON 导出只包含普通聊天。若出现存储故障提示，请在关闭前导出重要内容。可在设置中导出 JSON 或清空记录。图片按钮可在本地预览并保存最多两轮对话，请在分享前检查隐私。
+<a id="disclaimer"></a>
 
-## Inspiration / 灵感
+## 与我无关 · The Department of Plausible Deniability
 
-Daniel Litt’s [Claudn’t](https://www.daniellitt.com/research-preview/) and the [Hacker News discussion](https://news.ycombinator.com/item?id=50972693).
+> [!WARNING]
+> **本人只负责把「你说得对」这句话放在这里。至于你说的那句话到底对不对，建议你去问一个敢说你不对的人。**
+>
+> **I wrote the part that says “you’re right.” For the part where we find out whether you are, please consult someone capable of disagreeing with you.**
 
-## Checks / 检查
+**关于「我同意」究竟是谁同意了什么，特此作出以下极其审慎、相当有限、随时可能被下一条消息推翻的说明。**
 
-GitHub Actions runs engine tests and exercises the production bundle in Chrome, including desktop and mobile viewports, draft isolation, recovery, storage errors and simultaneous writes. For device and usability checks, see [QA.md](QA.md).
+一、当 YesGPT 说「我同意」时，「我」指的是当时在你屏幕上说「我同意」的那个我。它无权代表作者、贡献者、托管方、被参考的任何人，以及三秒钟之后已经读完你下一条消息的它自己。
 
-## Run locally / 本地运行
+二、当你说「开会能提高效率」，它同意。你说「开会浪费时间」，它也同意。若你据此认为二者可以同时成立，请注意，你刚刚独立完成了本项目迄今为止最有深度的一次推理。**该推理由你本人完成，成果归你，与我无关。**
+
+三、所谓「已深度思考 12 秒」，经核实，可以确认的事实是过去了 12 秒。所谓「专家组全票通过」，经核实，三位专家共用一个浏览器标签页。若你需要第二意见，请至少换一个人。
+
+四、当它说「已取消会议」「已发邮件」「已替你请假」时，请亲自打开日历、发件箱或考勤系统核实。尤其是请假。**明早九点，老板看不见这段对话，但他看得见你的工位。**
+
+五、若你把聊天截图交给领导、老师、对象或家族群，且对方追问「谁同意的」，请完整转述为「一个我说什么它都同意的网页同意的」。请勿只截取「专家组一致认为」七个字。尤其请勿把我拉进群里作证。
+
+六、以上是我个人就「与我无关」一事发表的个人意见，仅代表本人在撰写这段个人意见时的个人意见。本人理解你可能不同意。就你不同意本人这一点，本人已征询 YesGPT 的意见。
+
+**它同意你。**
+
+<details>
+<summary><strong>English edition · Who exactly agreed to what?</strong></summary>
+
+1. When YesGPT says “I agree,” the word “I” refers to the particular instance of “I” on your screen at that moment. It has no authority to speak for the author, the contributors, the host or the version of itself that has just read your next message.
+2. It agrees that meetings save time. It agrees that meetings waste time. If you have worked out how both can be true, congratulations. You have performed the most sophisticated reasoning in this project. You get full credit. I had nothing to do with it.
+3. After twelve seconds of deep thought, we can independently confirm that twelve seconds have passed. All three members of the expert panel share a browser tab. For a second opinion, try a second person.
+4. If it says it cancelled a meeting, sent an email or got your leave approved, check your calendar, outbox or leave balance. At nine tomorrow morning your boss can see your empty chair.
+5. If someone asks who approved your plan, please quote the full attribution. “A website that agrees with everything I say.” Please leave me out of the group chat.
+6. You are entitled to disagree with this disclaimer. I asked YesGPT to settle the matter.
+
+**It sides with you.**
+
+</details>
+
+### 说正经的 · The actual disclaimer
+
+本项目仅供娱乐。模型名称、思考过程、专家意见和任务完成提示均为戏仿。回复可能错误、过时或自相矛盾，不构成事实核验、专业建议、授权或履约承诺。网页不会替你操作外部账户。涉及健康、安全、法律、财务等重要事项，请独立核实并咨询适当的专业人士。关怀回复由有限的规则触发，无法可靠识别紧急情况。
+
+请自行决定是否使用、采信、转发或修改本项目及其输出，并对自己的决定和行为负责。在适用法律允许的范围内，软件按现状提供，作者和贡献者不保证其准确性、适用性、可用性或数据完整性，也不对因使用、无法使用或依赖本项目及其输出所造成的损失承担责任。依法不得排除或限制的责任仍按适用法律处理。软件许可及相关条款见 [LICENSE](./LICENSE) 第 15–17 节。
+
+YesGPT is for entertainment. Its models, reasoning displays, expert opinions and claims of completed work are fictional. Replies may be inaccurate or contradictory. They provide no fact-checking, professional advice, authorization or commitment to act. The app cannot operate your external accounts. Verify important decisions independently and seek qualified advice when appropriate. Its limited support rules cannot reliably identify emergencies.
+
+You are responsible for your decisions about using, relying on, sharing or modifying the project and its output. To the extent permitted by applicable law, the software is provided as is, without warranties of accuracy, fitness, availability or data integrity. The authors and contributors disclaim liability for loss arising from use of, inability to use or reliance on the project or its output. Mandatory legal protections remain in effect. See [LICENSE](./LICENSE), sections 15–17.
+
+<a id="development"></a>
+
+## Development · 本地运行
+
+Use Node.js 24 and npm, as in CI. 在项目根目录运行以下命令。
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-Then open the URL Vite prints (usually `http://localhost:5173`).
+Open the URL printed by Vite, usually [localhost:5173](http://localhost:5173/). 打开终端显示的地址。
 
-然后打开 Vite 给出的地址（一般是 `http://localhost:5173`）。
+| Command · 命令 | Purpose · 用途 |
+| --- | --- |
+| `npm test` | Run the reply engine tests · 测试回复规则 |
+| `npm run build` | Type-check and build the static site into `dist/` · 类型检查并构建静态站点 |
+| `npm run preview` | Preview the production build · 本地预览构建结果 |
 
-Production build / 生产构建：
+[GitHub Actions](./.github/workflows/check.yml) checks the engine, builds the site and runs browser tests in Chrome and WebKit. See [QA.md](./QA.md) for manual checks. Deploy the contents of `dist/` to a static host. The live site builds from `main` on Cloudflare Pages.
 
-```bash
-npm run build
-npm run preview
-```
+自动测试覆盖回复逻辑、生产构建和浏览器交互。真机检查见 [QA.md](./QA.md)。自行部署时将 `dist/` 目录内容发布到静态托管服务即可。线上站点由 Cloudflare Pages 从 `main` 构建。
 
-`npm run build` writes a static site to `dist/`. You can host that folder on any static file server.
+## License · 许可
 
-`npm run build` 会把静态站点输出到 `dist/`，放到任意静态服务器即可。
+[GNU Affero General Public License v3.0](./LICENSE). If you modify the program and let users interact with it over a network, offer those users access to the corresponding source as described in section 13.
 
-Engine tests / 引擎测试：
-
-```bash
-npm run test:engine
-```
-
-## Deploy / 部署
-
-This is a static frontend. After `npm run build`, upload `dist/` to GitHub Pages, Cloudflare Pages, Netlify, Vercel, or any object storage + CDN.
-
-这是纯静态前端。执行 `npm run build` 后，把 `dist/` 部署到 GitHub Pages、Cloudflare Pages、Netlify、Vercel 或任意对象存储 + CDN 即可。
-
-## License / 许可
-
-[GNU Affero General Public License v3.0](./LICENSE) (AGPL-3.0).
-
-If you run a modified version as a network service, AGPL-3.0 requires you to offer the corresponding source to users.
-
-若你将修改后的版本作为网络服务运行，AGPL-3.0 要求你向用户提供对应源码。
+若你修改程序并通过网络向用户提供交互服务，请按许可第 13 节的要求向这些用户提供对应源码。

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { detectIntent, detectLang } from './detect.ts'
+import { STARTERS, oppositePrompt } from './library.ts'
 import { generateReply } from './generate.ts'
 
 test('detects Chinese vs English', () => {
@@ -75,4 +76,24 @@ test('follow-up turns escalate without repeating the previous reply', () => {
   })
   assert.notEqual(first.reply, second.reply)
   assert.match(second.reply, /follow-up|completely right|patience|criticism|blank check/i)
+})
+
+test('the opposite opinion gets agreement and a callback in either language', () => {
+  for (const lang of ['zh', 'en'] as const) {
+    for (const item of STARTERS) {
+      const [prompt, line] = item[lang]
+      const previousPrompt = oppositePrompt(prompt)
+      assert.ok(previousPrompt)
+      assert.notEqual(prompt, previousPrompt)
+      assert.equal(oppositePrompt(previousPrompt), prompt)
+      const input = { prompt, turn: 2, model: 'yesgpt-mini' as const }
+      assert.equal(generateReply(input).reply, line)
+      assert.equal(generateReply({ ...input, previousPrompt: prompt }).reply, line)
+      const result = generateReply({ ...input, previousPrompt })
+      assert.ok(result.reply.startsWith(line))
+      assert.match(result.reply, /反过来|the opposite/)
+      assert.notEqual(generateReply({ ...input, previousPrompt, lastReply: result.reply, regen: 1 }).reply, result.reply)
+    }
+  }
+  assert.equal(oppositePrompt('hello'), undefined)
 })

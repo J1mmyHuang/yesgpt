@@ -10,16 +10,13 @@ Zero backend. Zero API cost. Replies are written in advance and picked in the br
 
 ## Inspiration / 灵感来源
 
-This project is the exact opposite of the Hacker News hit:
+Inspired by Daniel Litt’s [Claudn’t](https://www.daniellitt.com/research-preview/) and the [Hacker News discussion](https://news.ycombinator.com/item?id=50972693).
 
-本项目是下面这条 Hacker News 热帖的完全反面：
+灵感来自 Daniel Litt 的 Claudn’t。它什么都拒绝，YesGPT 什么都答应。
 
-- **[Claudnt: A chatbot that refuses every request](https://news.ycombinator.com/item?id=50972693)**
-- Original page / 原页面: **[https://www.daniellitt.com/research-preview/](https://www.daniellitt.com/research-preview/)**
+Try “Meetings save time.” Then click **Change your mind**. YesGPT remembers agreeing with you both times.
 
-Claudnt refuses everything. YesGPT agrees to everything. Neither one helps.
-
-Claudnt 拒绝一切。YesGPT 答应一切。两边都不办事。
+先选「开会能提高效率」，再点「改口试试」。两次它都站你这边。
 
 ## Features / 功能
 

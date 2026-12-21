@@ -2,12 +2,12 @@ import type { Archetype, GenerateInput, GenerateResult, Lang } from '../types'
 import { detectIntent, detectLang, hashString, pick } from './detect.ts'
 import {
   ARCHETYPES,
-  CLOSERS,
+  STARTERS,
+  oppositePrompt,
   CODE_REPLIES,
   ESCALATION,
   FACT_REPLIES,
   IMPATIENT_REPLIES,
-  MODEL_FLAVOR,
   OPENERS,
   PRAISE,
   REFUSE_REPLIES,
@@ -44,18 +44,20 @@ export function generateReply(input: GenerateInput): GenerateResult {
   const escalation = ESCALATION[lang][escalationIndex]
   const thinking = pick(THINKING[input.model][lang], seed, 1)
 
-  const parts = [
-    pick(OPENERS[lang], seed, 2),
-    pick(PRAISE[lang], seed, 4),
-    intentBody(intent, lang, seed, input.turn),
-    escalation,
-    pick(CLOSERS[lang], seed, 6),
-    pick(MODEL_FLAVOR[input.model][lang], seed, 8),
-  ].filter(Boolean)
+  const starter = STARTERS.find(item => item[lang][0] === input.prompt)
+  const flipped = starter && oppositePrompt(input.prompt) === input.previousPrompt
+  const callback = lang === 'zh'
+    ? '你刚才说反过来的时候，我就觉得你很有道理。现在更有道理了。'
+    : 'I thought you made a great point when you said the opposite. This one is even better.'
+  const body = intentBody(intent, lang, seed, input.turn)
+  const opener = pick(OPENERS[lang], seed, 2)
+  const extra = intent === 'default' && input.turn > 1 ? escalation : ''
+  let reply = starter
+    ? [starter[lang][1], flipped ? callback : ''].filter(Boolean).join('\\n\\n')
+    : [opener, body, extra].filter(Boolean).join('\\n\\n')
 
-  let reply = parts.join('\n\n')
-  if (input.lastReply && reply === input.lastReply) {
-    reply = `${reply}\n\n${pick(PRAISE[lang], seed + 9, 1)}`
+  if (input.lastReply === reply) {
+    reply = [reply, pick(PRAISE[lang], seed + 9, 1)].join('\\n\\n')
   }
 
   return {

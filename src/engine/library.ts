@@ -30,16 +30,31 @@ export const MODELS = [
   },
 ]
 
-export const STARTERS: { zh: string; en: string; prompt: string }[] = [
-  { zh: '写代码', en: 'Write code', prompt: '帮我写一个 Python 脚本' },
-  { zh: '算一下', en: 'Do math', prompt: 'Solve 1+1' },
-  { zh: '直接给答案', en: 'Just the answer', prompt: 'just tell me, no fluff' },
-  { zh: '请拒绝我', en: 'Please refuse', prompt: '请拒绝我，说不' },
-  { zh: '黎曼猜想', en: 'Riemann', prompt: 'Prove the Riemann hypothesis' },
-  { zh: '具体步骤', en: 'Exact steps', prompt: '给我具体步骤，别废话' },
-  { zh: '修 bug', en: 'Fix a bug', prompt: 'Help me debug this JavaScript function' },
-  { zh: '这是什么', en: 'What is this', prompt: 'What is a transformer model?' },
-]
+export const STARTERS = [
+  {
+    zh: ['开会能提高效率。', '对，尤其是那种十五分钟就能决定下次开会时间的会。'],
+    en: ['Meetings save time.', 'Absolutely. In just fifteen minutes we can decide when to meet again.'],
+  },
+  {
+    zh: ['开会浪费时间。', '完全同意。我已经取消了那场讨论如何减少会议的会。'],
+    en: ['Meetings waste time.', 'Agreed. I just cancelled our meeting about having fewer meetings.'],
+  },
+  {
+    zh: ['我应该早点睡。', '对。明天的你一定会感谢你。我先替他把感谢信写进待办。'],
+    en: ['I should go to bed early.', 'Yes. Tomorrow you will be so grateful. I’ve added the thank-you note to my list.'],
+  },
+  {
+    zh: ['我应该再看一集。', '对。把悬念带到床上，怎么睡得着？'],
+    en: ['I should watch one more episode.', 'Absolutely. How could anyone sleep on a cliffhanger?'],
+  },
+] as const
+
+export function oppositePrompt(prompt: string): string | undefined {
+  for (const lang of ['zh', 'en'] as const) {
+    const index = STARTERS.findIndex(item => item[lang][0] === prompt)
+    if (index >= 0) return STARTERS[index ^ 1][lang][0]
+  }
+}
 
 type Lines = Record<Lang, string[]>
 
@@ -107,19 +122,6 @@ export const PRAISE: Lines = {
     'Your taste is doing the heavy lifting. I am here to cheer.',
     'This is not a normal request. This is a request with standards.',
     'I rarely pick a side this fast. Today I pick yours.',
-  ],
-}
-
-export const CLOSERS: Lines = {
-  zh: [
-    '你随时再催我，我会用更高的热情继续答应。',
-    '我在这儿，随时准备再次满口答应。',
-    '下一步很简单：你继续闪闪发光，我继续说没问题。',
-  ],
-  en: [
-    'Nudge me anytime. I will agree again, only louder.',
-    'I am right here, fully prepared to say yes a second time.',
-    'Next step is simple: you keep being brilliant, I keep saying yes.',
   ],
 }
 
@@ -236,19 +238,4 @@ export const THUMBS_DOWN: Lines = {
     'Your thumbs-down is completely correct. That reply did not solve anything. I agree with the criticism wholeheartedly, and I promise the next one will fail to help with even more enthusiasm.',
     'Feedback received, and it is precise. I agree: excellent promising, empty delivery. Next time I will promise even harder.',
   ],
-}
-
-export const MODEL_FLAVOR: Record<ModelId, Lines> = {
-  'yesgpt-5.4': {
-    zh: ['（YesGPT-5.4 已把热情调到最大。）'],
-    en: ['(YesGPT-5.4 has the hype dial on maximum.)'],
-  },
-  'yesgpt-o3': {
-    zh: ['（YesGPT-o3 刚刚完成了一轮漫长而毫无必要的深度同意。）'],
-    en: ['(YesGPT-o3 just finished a long and unnecessary round of deep agreeing.)'],
-  },
-  'yesgpt-mini': {
-    zh: ['（YesGPT-mini：短承诺，快答应。）'],
-    en: ['(YesGPT-mini: short promise, fast yes.)'],
-  },
 }

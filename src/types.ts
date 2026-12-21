@@ -34,6 +34,7 @@ export interface GenerateInput {
   prompt: string
   turn: number
   model: ModelId
+  previousPrompt?: string
   lastReply?: string
   seed?: number
   regen?: number

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { generateReply, thumbsDownMessage } from './engine/generate'
 import { detectLang } from './engine/detect'
-import { MODELS, STARTERS } from './engine/library'
+import { MODELS, STARTERS, oppositePrompt } from './engine/library'
 import { Markdown } from './markdown'
 import {
   loadChats,
@@ -78,6 +78,10 @@ export default function App() {
 
   const active = chats.find((c) => c.id === activeId) ?? chats[0]
   const busy = phase !== 'idle'
+  const latest = active?.messages.at(-1)
+  const counter = !busy && !draft && latest?.role === 'assistant' && !latest.stopped
+    ? oppositePrompt(active.messages.at(-2)?.content ?? '')
+    : undefined
 
   useEffect(() => {
     saveTheme(theme)
@@ -216,9 +220,11 @@ export default function App() {
       thinkSeconds: 3,
       previous: options?.previous,
     }
-    const turn = history.filter((m) => m.role === 'user').length
+    const prompts = history.filter((m) => m.role === 'user')
+    const turn = prompts.length
+    const previousPrompt = prompts.at(-2)?.content
     const lastReply = options?.lastReply ?? [...history].reverse().find((m) => m.role === 'assistant')?.content
-    const result = generateReply({ prompt, turn, model: chosenModel, lastReply, regen: options?.regen ?? 0 })
+    const result = generateReply({ prompt, previousPrompt, turn, model: chosenModel, lastReply, regen: options?.regen ?? 0 })
     setPhase('thinking')
     setThinkOpen(true)
     setLiveThinking('')
@@ -481,13 +487,12 @@ export default function App() {
           {!active?.messages.length && phase === 'idle' ? (
             <section className="empty">
               <div className="logo-mark">✓</div>
-              <h1>{lang === 'zh' ? '今天想让我满口答应点什么？' : 'How can I enthusiastically agree with you today?'}</h1>
-              <p>{lang === 'zh' ? '纯前端、零 API。我会答应一切，然后什么都不交付。' : 'Pure frontend. Zero API. I will agree to everything and deliver nothing.'}</p>
+              <h1>{lang === 'zh' ? '今天，你又说对了。' : 'You’re right again.'}</h1>
+              <p>{lang === 'zh' ? '有不同意见？我也同意。' : 'Changed your mind? I agree with that too.'}</p>
               <div className="chips">
                 {STARTERS.map((chip) => (
-                  <button key={chip.prompt} className="chip" onClick={() => send(chip.prompt)}>
-                    <span>{chip.zh}</span>
-                    <small>{chip.en}</small>
+                  <button key={chip.en[0]} className="chip" onClick={() => send(chip[lang][0])}>
+                    {chip[lang][0]}
                   </button>
                 ))}
               </div>
@@ -562,6 +567,13 @@ export default function App() {
         </div>
 
         <footer className="composer-wrap">
+          {counter && (
+            <div className="counter">
+              <button className="chip" onClick={() => send(counter)}>
+                {lang === 'zh' ? '改口试试' : 'Change your mind'} ↻ &nbsp;{counter}
+              </button>
+            </div>
+          )}
           <form
             className="composer"
             onSubmit={(e) => {
@@ -608,15 +620,13 @@ export default function App() {
                 : 'This is a pure-frontend parody chat. Replies are written in advance and picked in your browser. No AI service receives your messages.'}
             </p>
             <p>
-              Inspired by{' '}
-              <a href="https://news.ycombinator.com/item?id=50972693" target="_blank" rel="noreferrer">
-                Claudnt: A chatbot that refuses every request
-              </a>{' '}
-              and{' '}
+              {lang === 'zh' ? '灵感来自 ' : 'Inspired by '}
               <a href="https://www.daniellitt.com/research-preview/" target="_blank" rel="noreferrer">
-                the original page
+                Daniel Litt · Claudn’t
+              </a>{' · '}
+              <a href="https://news.ycombinator.com/item?id=50972693" target="_blank" rel="noreferrer">
+                {lang === 'zh' ? 'Hacker News 讨论' : 'Hacker News discussion'}
               </a>
-              .
             </p>
             <p>
               Licensed under AGPL-3.0. <a href="https://github.com/J1mmyHuang/yesgpt">Source</a>

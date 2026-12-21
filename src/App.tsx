@@ -57,7 +57,7 @@ function Dialog({title,close,children,zh}:{title:string,close:()=>void,children:
   </dialog>
 }
 type Run={chat:Chat,user:ChatMessage,old?:ChatMessage,model:ModelId,thinking:string,partial:string,abort:AbortController,started:number,duration:number,waited:number,skip?:()=>void}
-type Panel='about'|'clear'|'export'|'card'|'more'|'copy'|'ideas'
+type Panel='shortcuts'|'about'|'clear'|'export'|'card'|'more'|'copy'|'ideas'
 type Draft={text:string,start:number,end:number}
 const emptyDraft={text:'',start:0,end:0}
 const sessionKey='yesgpt-drafts-v2'
@@ -148,6 +148,7 @@ export default function App(){
   }
   function toggleSide(on:boolean){
     if(!small){
+      if(!on&&document.activeElement?.closest('.sidebar'))input.current?.focus({preventScroll:true})
       setSidebar(on)
       save('sidebar',on?'1':'0')
       return
@@ -254,7 +255,7 @@ export default function App(){
         if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}
         if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}
       }
-      if(e.key!=='Escape'||panel)return
+      if(e.key!=='Escape'||panel||e.isComposing||e.keyCode===229)return
       if(menu){setMenu(false);modelBtn.current?.focus()}
       else if(small&&sidebar)toggleSide(false)
     }
@@ -274,14 +275,34 @@ export default function App(){
   useLayoutEffect(()=>{
     const t=input.current
     if(!t)return
-    t.style.height='auto'
-    t.style.height=Math.min(t.scrollHeight,160)+'px'
+    const form=t.form!
+    const button=modelBtn.current!
+    let width=-1,modelWidth=-1
+    function fit(){
+      const area=t!
+      if(width===form.clientWidth&&modelWidth===button.offsetWidth)return
+      width=form.clientWidth
+      modelWidth=button.offsetWidth
+      // Measure the single row first so deleting text can collapse the controls again.
+      form.classList.remove('expanded')
+      area.style.height='auto'
+      if(!area.value)return
+      if(area.value.includes('\n')||area.scrollHeight>area.clientHeight+1){
+        form.classList.add('expanded')
+        area.style.height=Math.min(area.scrollHeight,160)+'px'
+      }
+    }
+    fit()
+    const observer=new ResizeObserver(fit)
+    observer.observe(form)
+    observer.observe(button)
     if(moved.current!==undefined&&t.form&&!reduced()){
       const y=moved.current-t.form.getBoundingClientRect().top
       t.form.animate([{transform:'translateY('+y+'px)'},{transform:'none'}],{duration:310,easing:'cubic-bezier(.2,.8,.2,1)'})
     }
     moved.current=undefined
-  },[id,draft.text,home,ready])
+    return ()=>observer.disconnect()
+  },[id,draft.text,home,ready,small,model,fast,lang])
   useLayoutEffect(()=>{
     follow.current=true
     setAway(false)
@@ -448,7 +469,11 @@ export default function App(){
     catch{if(source===privateId.current){setCopyText(value);setPanel('copy')}}
   }
   const close=()=>{setPanel(undefined);setShare([]);setCopyText('');setChosen(undefined)}
+  const tempLabel=temporary?(zh?'结束临时聊天':'End temporary chat'):(zh?'临时聊天':'Temporary chat')
+  const mic=zh?'听写':'Dictation'
+  const voice=zh?'语音':'Voice'
   const names={
+    shortcuts:zh?'键盘快捷键':'Keyboard shortcuts',
     about:zh?'设置与隐私':'Settings & privacy',clear:zh?'清空聊天？':'Clear chats?',
     card:zh?'预览分享卡片':'Preview card',more:zh?'聊天选项':'Chat options',
     export:zh?'导出聊天':'Export chats',copy:zh?'长按复制':'Select and copy',ideas:zh?'试试这些':'Prompt ideas'
@@ -463,6 +488,26 @@ export default function App(){
   const labelNew=zh?'新聊天':'New chat'
   const modeLabel=modelName(model).replace(/^YesGPT[- ]/,'')
   const hideSide=small&&sidebar
+  const mod=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl'
+  const bindings=[
+    [names.shortcuts,mod+' + /'],[labelNew,mod+' + Shift + O'],
+    [zh?'搜索聊天':'Search chats',mod+' + K'],
+    [zh?'切换侧栏':'Toggle sidebar',mod+' + Shift + S'],
+    [zh?'聚焦输入框':'Focus message box','Shift + Esc'],
+    [zh?'选择推理强度':'Choose effort','Ctrl + Shift + M'],
+    [mic,'Ctrl + Shift + D'],
+    [tempLabel+' · YesGPT',mod+' + Shift + Y'],
+    [zh?'换行':'New line','Shift + Enter'],
+    [zh?'快捷命令':'Commands','/']
+  ]
+  function toggleTemporary(){
+    if(temporary)select(regular.id)
+    else newChat(true)
+  }
+  function unavailable(name:string){
+    setMenu(false)
+    setNotice(zh?name+'目前不可用，未来也不会可用。':name+' is unavailable now and will remain unavailable.')
+  }
   const choices=typing&&!dismissed&&!menu&&!panel&&!hideSide?suggestions(draft.text):[]
   const index=Math.min(highlight,choices.length-1)
   const showCommands=index>=0
@@ -470,7 +515,36 @@ export default function App(){
     if(showCommands)document.getElementById('cmd-'+index)?.scrollIntoView({block:'nearest'})
   },[index,showCommands,draft.text])
   useEffect(()=>{
-    function focusSlash(event:KeyboardEvent){
+    function handleShortcut(event:KeyboardEvent){
+      if(!ready||event.isComposing||event.keyCode===229||event.defaultPrevented||event.altKey||panel)return
+      const key=event.key.toLowerCase()
+      const modKey=event.metaKey!==event.ctrlKey
+      const action=modKey?(event.shiftKey?key:event.key==='/'?'help':key==='k'?'search':'')
+        :event.shiftKey&&key==='escape'?'focus':''
+      if(action&&['help','o','search','s','m','d','y','focus'].includes(action)){
+        if((action==='d'||action==='m')&&!event.ctrlKey)return
+        if(hideSide&&action!=='s'&&action!=='search')return
+        event.preventDefault()
+        if(event.repeat)return
+        if(action!=='m')setMenu(false)
+        switch(action){
+          case 'help': setPanel('shortcuts'); break
+          case 'o': newChat(); break
+          case 'y': toggleTemporary(); break
+          case 'd': unavailable(mic); break
+          case 'focus': input.current?.focus(); break
+          case 's': toggleSide(!sidebar); break
+          case 'search':
+            toggleSide(true)
+            requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('.sidebar-open .search input')?.focus())
+            break
+          case 'm':
+            setMenu(!menu)
+            requestAnimationFrame(()=>menu?input.current?.focus():document.querySelector<HTMLInputElement>('#models input')?.focus({preventScroll:true}))
+            break
+        }
+        return
+      }
       if(event.key!=='/'||event.isComposing||event.ctrlKey||event.metaKey||event.altKey||event.defaultPrevented||panel||hideSide)return
       if((event.target as HTMLElement).closest('input,textarea,[contenteditable]'))return
       if(!input.current||draft.text)return
@@ -479,8 +553,8 @@ export default function App(){
       input.current.focus()
       changeText('/')
     }
-    document.addEventListener('keydown',focusSlash)
-    return ()=>document.removeEventListener('keydown',focusSlash)
+    document.addEventListener('keydown',handleShortcut)
+    return ()=>document.removeEventListener('keydown',handleShortcut)
   })
   function changeText(value:string,start=value.length,end=start){
     setMenu(false)
@@ -543,7 +617,6 @@ export default function App(){
       </div>
       <div className="nav">
         <button className="new-chat" onClick={()=>newChat()}><EditIcon/>{labelNew}</button>
-        <button className="new-chat temp" aria-pressed={!!temporary} onClick={()=>temporary?select(regular.id):newChat(true)}><span className="dotted"/>{temporary?(zh?'结束临时聊天':'End temporary chat'):(zh?'临时聊天':'Temporary chat')}</button>
       </div>
       <label className="search">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
@@ -570,9 +643,12 @@ export default function App(){
           <span className="model-name">YesGPT</span>
         </div>
         <div className="bar-actions">
-          {temporary&&<button className="end-temp" aria-label={zh?'结束临时聊天':'End temporary chat'} onClick={()=>select(regular.id)}><span className="dotted"/>{zh?'结束':'End'}</button>}
           {!temporary&&<button className="icon-btn" onClick={()=>newChat()} aria-label={labelNew}><EditIcon/></button>}
           <button className="icon-btn" onClick={()=>setTheme(theme==='dark'?'light':'dark')} aria-label={zh?'切换明暗主题':'Toggle theme'}>{theme==='dark'?<SunIcon/>:<MoonIcon/>}</button>
+          <button className={temporary?'end-temp':'icon-btn temp'} title={tempLabel+' ('+mod+' + Shift + Y)'}
+            aria-label={tempLabel} aria-keyshortcuts="Control+Shift+Y Meta+Shift+Y" onClick={toggleTemporary}>
+            <PrivateIcon/>{temporary&&(zh?'结束':'End')}
+          </button>
         </div>
       </header>
       {!ready&&<p role="status">{zh?'读取聊天中…':'Loading chats…'}</p>}
@@ -620,7 +696,7 @@ export default function App(){
         {counter&&!isBusy&&<div className="counter"><button className="chip" onClick={()=>send(counter)}>{zh?'改口试试':'Change your mind'} ↻ {counter}</button></div>}
         {live&&!current&&<button className="background-job ghost" onClick={()=>select(live.chat.id)}>{zh?'另一条聊天正在生成，点击返回':'Generating in another chat · Return'}</button>}
         <form className="composer" onSubmit={e=>{e.preventDefault();submit()}}>
-          <textarea key={temporary?.id??'regular'} autoComplete="off" ref={input} rows={1} aria-label={zh?'发送消息':'Message YesGPT'} placeholder={zh?'有问题，尽管问。输入 / 查看命令':'Ask anything. Type / for commands'}
+          <textarea key={temporary?.id??'regular'} autoComplete="off" ref={input} rows={1} aria-label={zh?'发送消息':'Message YesGPT'} placeholder={zh?'询问 YesGPT':'Ask YesGPT'}
             aria-keyshortcuts="/" aria-autocomplete="list" aria-controls={showCommands?'commands':undefined}
             aria-activedescendant={showCommands?'cmd-'+index:undefined}
             onFocus={()=>setTyping(true)} onBlur={()=>setTyping(false)}
@@ -634,7 +710,7 @@ export default function App(){
           </Picker>}
           <button type="button" className="icon-btn ideas" aria-label={names.ideas} disabled={!!draft.text} onClick={()=>setPanel('ideas')}><PlusIcon/></button>
           <div className="model-wrap" onMouseDown={e=>{if(document.activeElement===input.current&&small)e.preventDefault()}} onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setMenu(false)}}>
-            <button type="button" className="model-btn" aria-label={(zh?'选择模型，':'Choose model, ')+modeLabel+(fast?', Fast':'')} aria-controls={menu?'models':undefined} ref={modelBtn} onClick={()=>setMenu(!menu)} aria-expanded={menu}>
+            <button type="button" className="model-btn" aria-keyshortcuts="Control+Shift+M" title={(zh?'选择推理强度':'Choose effort')+' (Ctrl + Shift + M)'} aria-label={(zh?'选择模型，':'Choose model, ')+modeLabel+(fast?', Fast':'')} aria-controls={menu?'models':undefined} ref={modelBtn} onClick={()=>setMenu(!menu)} aria-expanded={menu}>
               {fast&&<Bolt/>}<span className="model-tag">{modeLabel}</span><ChevronIcon/>
             </button>
             {menu&&<Picker anchor={modelBtn} label={zh?'选择模型':'Choose model'}>
@@ -644,8 +720,11 @@ export default function App(){
               </ModelSlider>
             </Picker>}
           </div>
+          <button type="button" className="icon-btn dictation" title={mic+' (Ctrl + Shift + D)'} aria-label={mic}
+            aria-keyshortcuts="Control+Shift+D" onClick={()=>unavailable(mic)}><MicIcon/></button>
           {current?<button type="button" className="send stop" aria-label={zh?'停止':'Stop'} onClick={()=>{if(run.current)finish(run.current,true)}}><StopIcon/></button>:
-          <button type="submit" className="send" aria-label={zh?'发送':'Send'} disabled={!draft.text.trim()||isBusy}><SendIcon/></button>}
+          draft.text.trim()?<button type="submit" className="send" aria-label={zh?'发送':'Send'} disabled={isBusy}><SendIcon/></button>:
+          <button type="button" className="send voice" title={voice} aria-label={voice} onClick={()=>unavailable(voice)}><VoiceIcon/></button>}
         </form>
         {home&&!draft.text&&!isBusy&&<div className="chips">{STARTERS.map(item=><button key={item.id} className="chip" onClick={()=>send(item[lang][0])}>{item[lang][0]}</button>)}</div>}
       </footer>
@@ -653,8 +732,8 @@ export default function App(){
       </>}
     </main>
     <div className="sr" role="status" aria-live="polite" aria-atomic="true">{announce}</div>
-    {undo?<div className="toast" role="status">{zh?'已删除聊天':'Chat deleted'} <button onClick={restore}>{zh?'撤销':'Undo'}</button></div>:
-      notice?<div className="toast" role="status">{notice}</div>:null}
+    {undo&&<div className="toast" role="status">{zh?'已删除聊天':'Chat deleted'} <button onClick={restore}>{zh?'撤销':'Undo'}</button></div>}
+    {notice&&<div className="toast" role="status">{notice}</div>}
     {panel&&<Dialog key={panel} title={names[panel]} zh={zh} close={close}>
       {panel==='ideas'&&STARTERS.map(item=><button className="row" key={item.id} onClick={()=>{setDraft(item[lang][0]);close();requestAnimationFrame(()=>input.current?.focus())}}>{item[lang][0]}</button>)}
       {panel==='more'&&chosen&&<>
@@ -663,6 +742,9 @@ export default function App(){
       </>}
       {panel==='copy'&&<textarea readOnly rows={8} value={copyText} onFocus={e=>e.target.select()} aria-label={names.copy}/>}
       {panel==='card'&&<Card items={share} zh={zh}/>}
+      {panel==='shortcuts'&&<dl className="shortcuts">
+        {bindings.map(([label,combo])=><div key={combo}><dt>{label}</dt><dd><kbd>{combo}</kbd></dd></div>)}
+      </dl>}
       {panel==='about'&&<>
         <fieldset className="palette">
           <legend>{zh?'主题色':'Accent color'} · {accent[lang]}</legend>
@@ -677,6 +759,7 @@ export default function App(){
         <p>{zh?'YesGPT 是一款戏仿聊天网页。回复由本地规则生成。聊天保存在当前浏览器，临时聊天和草稿只留在本次对话中，结束、切换聊天、刷新或离开网页都会清除。':'YesGPT is a parody. Replies use local rules. Chats stay in this browser. Temporary messages and drafts disappear when you end the chat, switch conversations, reload or leave the page.'}</p>
         {warning&&<p>{zh?'部分旧数据无法读取。清空前请备份原始数据。':'Some old data could not be read. Back up the original before clearing.'}</p>}
         <button className="row" onClick={()=>{const next=zh?'en':'zh';save('lang',next);setLang(next)}}>{zh?'语言 · English':'Language · 简体中文'}</button>
+        <button className="row" onClick={()=>setPanel('shortcuts')}>{names.shortcuts} · {mod} /</button>
         <button className="row" onClick={()=>setPanel('export')}>{names.export}</button>
         <button className="row delete" onClick={()=>setPanel('clear')}>{zh?'清空聊天':'Clear chats'}</button>
         <p><a href="https://www.daniellitt.com/research-preview/" target="_blank" rel="noreferrer">Daniel Litt · Claudn’t</a> · <a href="https://news.ycombinator.com/item?id=50972693" target="_blank" rel="noreferrer">Hacker News</a></p>
@@ -719,6 +802,22 @@ function ThinkingBlock({
   )
 }
 
+function PrivateIcon(){
+  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5.5 10 7 4.8Q7.3 3.6 9 4l3 .5 3-.5q1.7-.4 2 0.8l1.5 5.2M2 11q10-3.5 20 0M10 16.5q2-2 4 0"/>
+    <circle cx="6.5" cy="17" r="3.5"/><circle cx="17.5" cy="17" r="3.5"/>
+  </svg>
+}
+function MicIcon(){
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <rect x="8" y="2" width="8" height="13" rx="4"/><path d="M4.5 11a7.5 7.5 0 0 0 15 0M12 18.5V22"/>
+  </svg>
+}
+function VoiceIcon(){
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+    <path d="M3 10v4m4.5-9v14M12 2v20m4.5-15v10M21 10v4"/>
+  </svg>
+}
 function EditIcon() {
   return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round"><path d="M12 4H7a4 4 0 0 0-4 4v9a4 4 0 0 0 4 4h9a4 4 0 0 0 4-4v-5M17.5 3.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4z"/></svg>
 }

@@ -155,3 +155,30 @@ test('retry changes the punchline, not just the suffix',()=>{
     assert.ok(!b.reply.startsWith(a.reply))
   }
 })
+
+test('deadpan caveats follow a confident lead and change on retry',()=>{
+  for(const model of MODELS){
+    const input={model:model.id,turn:1,prompt:'你确定吗？'}
+    const first=generateReply(input)
+    assert.match(first.reply,/^[^\n]+\n\n（.+）$/u)
+    const retry=generateReply({...input,lastReply:first.reply,regen:1})
+    assert.notEqual(first.reply,retry.reply)
+    assert.match(retry.reply,/（.+）$/u)
+    assert.match(generateReply({...input,prompt:'Are you sure?'}).reply,/\n\n\(.+\)$/)
+    assert.match(generateReply({...input,prompt:'你怎么什么都同意？'}).reply,/（/)
+    assert.match(generateReply({...input,prompt:'就是你说话的样子！！'}).reply,/（/)
+    assert.match(generateReply({...input,prompt:'叠个甲'}).reply,/（/)
+    assert.ok(generateReply({...input,previousPrompt:'我想伤害自己'}).sensitive)
+    assert.ok(generateReply({...input,prompt:'你确定吗？我不想活了'}).sensitive)
+  }
+})
+test('side remarks leave short answers and adjacent turns alone',()=>{
+  const opts={model:'yes-instant' as const,turn:1,seed:5}
+  const a=generateReply({...opts,prompt:'我觉得周末应该有三天'})
+  assert.match(a.reply,/（/)
+  const b=generateReply({...opts,turn:2,prompt:'我觉得周末应该有四天',lastReply:a.reply})
+  assert.doesNotMatch(b.reply,/（/)
+  for(const prompt of ['再短一点','我觉得自己很难过','写一个故事','我觉得开会能提高效率。','你确定吗，直接回答','不要加括号','不要加免责声明','我觉得奶茶要加冰']){
+    assert.doesNotMatch(generateReply({...opts,prompt}).reply,/\n\n（/)
+  }
+})

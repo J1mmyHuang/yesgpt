@@ -101,6 +101,10 @@ const everyday: [RegExp,string,string][] = [
   [/你好|^(嗨|hi|hello|hey)$/, '你好，你还没开口我已经点头了。','Hi! I’m already nodding.'],
 ]
 
+export function hasTopic(s: string) {
+  return !!stance(s) || everyday.some(([re]) => re.test(s))
+}
+
 export function contextualReply(input: GenerateInput, lang: Lang, seed: number) {
   const zh = lang === 'zh'
   const s = canonical(input.prompt)

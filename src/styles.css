@@ -535,6 +535,22 @@ svg { stroke-linecap:round; stroke-linejoin:round; }
 .skip:hover { background:var(--hover); }
 @media(max-width:1023px) {
   .composer textarea { font-size:16px; }
+
+  /* The chat scrolls under the pill. Its outer gutters pass gestures to the log. */
+  .main:not(.home,.writing):has(> .thread) {
+    display:grid; grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr) auto auto;
+  }
+  .main:not(.home,.writing) > .thread {
+    grid-area:2/1/4/2; scroll-padding-bottom:var(--composer-inset,0px);
+  }
+  .thread .messages { padding-bottom:calc(32px + var(--composer-inset,0px)); }
+  .main:not(.home,.writing) > .composer-wrap {
+    grid-area:3/1; pointer-events:none; background:transparent;
+  }
+  .main:not(.home,.writing) > .composer-wrap > * { pointer-events:auto; }
+  .main:not(.home,.writing) > .disclaimer { grid-area:4/1; }
+  .background-job.ghost { background:var(--bg); }
   .model-btn,.commands button,.skip { min-height:44px; }
 }
 @media(max-width:460px){
@@ -548,6 +564,16 @@ svg { stroke-linecap:round; stroke-linejoin:round; }
   .model-btn { font-size:12px; }
 }
 .compact .composer textarea { padding-block:5px; max-height:clamp(34px,calc(var(--vh,100dvh) * .15),76px); }
+
+/* Small optical lift for single-line Chinese text on iOS. Keep the editor's
+   measured line height intact for wrapping and keyboard resizing. */
+@supports (-webkit-touch-callout:none) {
+  @media(max-width:1023px) {
+    :lang(zh).composer:not(.expanded) :is(textarea,.inline-suggestion span) {
+      position:relative; top:-.5px;
+    }
+  }
+}
 
 /* The same palette paints both the live controls and the settings swatches. */
 :root,[data-accent=blue] { --tint:#1677f2; --day:#095ec2; --night:#89bdff; --tick:white; }
@@ -764,6 +790,12 @@ svg { stroke-linecap:round; stroke-linejoin:round; }
 }
 .effort-scale:has(input:focus-visible) { outline:2px solid var(--muted); outline-offset:2px; }
 .effort-scale input:active { cursor:grabbing; }
+/* WebKit highlights the range's rectangular hit target even though it is
+   transparent. The visible thumb and focus ring provide feedback instead. */
+.model-btn,#models,#models button,.effort-scale,.effort-scale input {
+  -webkit-tap-highlight-color:transparent;
+}
+.effort-scale:has(input:active) .effort-thumb { transform:translateX(-50%) scale(1.1); }
 .effort-status {
   position:absolute; inset:0 0 auto; height:48px; pointer-events:none;
   display:grid; place-items:center; z-index:1;

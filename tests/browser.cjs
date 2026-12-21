@@ -689,6 +689,7 @@ async function test(){
     await sc.close()
   }
 
+  await require('./mobile.cjs')(browser,url)
   console.log('Small viewport, classic modes, scroll, cancel')
   const live=await browser.newContext({locale:'en-US'})
   const p=await open(live)

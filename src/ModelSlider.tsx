@@ -39,12 +39,18 @@ export function Bolt(){
 
 const unavailable=['GPT-6.2 Sol','GPT-6.1 Terra','GPT-6 Luna']
 
+const composingMessage=()=>document.activeElement?.tagName==='TEXTAREA'
+
 function Families({zh,active,select,back,children}:{
   zh:boolean,active:string,select:(reset:boolean)=>void,back:()=>void,children:ReactNode
 }){
   const [legacy,setLegacy]=useState(false)
   const [attempt,setAttempt]=useState(0)
   const trigger=useRef<HTMLButtonElement>(null)
+  const heading=useRef<HTMLButtonElement>(null)
+  useLayoutEffect(()=>{
+    if(!composingMessage())heading.current?.focus({preventScroll:true})
+  },[])
   const focusList=useRef(false)
   const leaveTimer=useRef<number|undefined>(undefined)
   function keepOpen(){window.clearTimeout(leaveTimer.current)}
@@ -59,11 +65,13 @@ function Families({zh,active,select,back,children}:{
     keepOpen()
     setAttempt(0)
     setLegacy(true)
-    if(focus)requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('#legacy .model-option')?.focus())
+    if(focus&&!composingMessage())requestAnimationFrame(()=>{
+      if(!composingMessage())document.querySelector<HTMLButtonElement>('#legacy .model-option')?.focus()
+    })
   }
   function close(){
     keepOpen()
-    focusList.current=true
+    focusList.current=!composingMessage()
     setLegacy(false)
   }
   useLayoutEffect(()=>{
@@ -76,6 +84,7 @@ function Families({zh,active,select,back,children}:{
     if(legacy)setLegacy(false)
   }
   return <div className="families" onKeyDown={e=>{
+    if(e.shiftKey||e.altKey||e.ctrlKey||e.metaKey||e.nativeEvent.isComposing)return
     if(e.key==='ArrowLeft'||e.key==='Escape'){
       e.stopPropagation()
       e.preventDefault()
@@ -91,7 +100,7 @@ function Families({zh,active,select,back,children}:{
         leaveTimer.current=window.setTimeout(leaveLegacy,280)
       }
     }}>
-      <button type="button" className="models-back" autoFocus onClick={back}>‹　{zh?'选择模型':'Choose model'}</button>
+      <button type="button" className="models-back" ref={heading} onClick={back}>‹　{zh?'选择模型':'Choose model'}</button>
       <button type="button" onClick={()=>select(true)}>{zh?'默认':'Default'}</button>
       <button type="button" className="astra" aria-pressed={active==='6.3 Astra'} onClick={()=>select(false)}>
         GPT-6.3 Astra {active==='6.3 Astra'&&<span aria-hidden="true">✓</span>}
@@ -131,7 +140,7 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,lastAstra,childr
   const navigation=useRef<HTMLButtonElement>(null)
   const restoreFocus=useRef(false)
   function back(){
-    restoreFocus.current=true
+    restoreFocus.current=!composingMessage()
     setListing(false)
   }
   useLayoutEffect(()=>{
@@ -224,7 +233,7 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,lastAstra,childr
         onPointerDown={e=>{
           if(!e.isPrimary||e.button!==0)return
           e.preventDefault()
-          if(document.activeElement?.tagName!=='TEXTAREA')e.currentTarget.focus({preventScroll:true})
+          if(!composingMessage())e.currentTarget.focus({preventScroll:true})
           stopMotion()
           setPop(false)
           setHover(null)

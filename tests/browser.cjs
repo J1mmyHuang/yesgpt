@@ -259,7 +259,12 @@ async function test(){
   assert.equal(await keys.locator('.temporary').count(),0)
   await keys.keyboard.press('Control+Shift+m')
   await keys.waitForSelector('#models input:focus')
-  await keys.keyboard.press('Escape')
+  await keys.locator('.model-family').press('Enter')
+  await keys.waitForSelector('.models-back:focus')
+  await keys.keyboard.press('Shift+Escape')
+  await keys.waitForSelector('#models',{state:'detached'})
+  assert(await area.evaluate(t=>t===document.activeElement))
+  assert.equal(await area.inputValue(),'快捷键草稿')
   await keys.keyboard.press('Control+Shift+d')
   assert.match(await keys.innerText('.toast'),/听写/)
   await keys.keyboard.press('Control+Shift+y')
@@ -527,6 +532,14 @@ async function test(){
     await expectModel('Instant')
     assert.equal(await ui.getAttribute('.fast','aria-pressed'),'false')
     if(touch){
+      await ui.tap('.model-btn')
+      await ui.fill('textarea','保留输入焦点')
+      for(const selector of ['.model-btn','.model-family','.legacy-trigger','#legacy .models-back','.astra']){
+        await ui.tap(selector)
+        await ui.waitForTimeout(170)
+        assert(await ui.evaluate(()=>document.activeElement===document.querySelector('.composer textarea')),'keep typing on '+selector)
+      }
+      assert.equal(await ui.inputValue('textarea'),'保留输入焦点')
       await ui.tap('.model-btn')
       await ask(ui,'hello')
       await ui.setViewportSize({width:390,height:844})

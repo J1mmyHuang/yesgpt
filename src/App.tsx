@@ -482,7 +482,7 @@ export default function App(){
   }
   function option(item:typeof MODELS[number]){
     return <button type="button" key={item.id} className={'model-option'+(model===item.id?' active':'')} aria-pressed={model===item.id}
-      onClick={()=>{setModel(item.id);setMenu(false);modelBtn.current?.focus();if(live)setNotice(zh?'新模式下条生效':'Applies to your next message')}}>
+      onClick={()=>{setModel(item.id);setMenu(false);if(document.activeElement!==input.current)modelBtn.current?.focus();if(live)setNotice(zh?'新模式下条生效':'Applies to your next message')}}>
       <strong>{item.name} {model===item.id?'✓':''}</strong><em>{item.blurb[lang]}</em>
     </button>
   }

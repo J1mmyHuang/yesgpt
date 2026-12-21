@@ -19,7 +19,7 @@ export function Picker({anchor,slash,label,children}:{
       // Keep the trigger tappable when an active conversation pins the form
       // to the keyboard. Dock only when there is room below the trigger.
       const short=bottom-y<500||innerHeight-(viewport?.height??innerHeight)>100
-      if(phone&&short&&bottom-edge.bottom>=120&&!el.querySelector('.classic-list')){
+      if(phone&&short&&bottom-edge.bottom>=120&&!el.querySelector('.families')){
         el.classList.add('docked')
         el.style.maxHeight=(bottom-y-8)+'px'
         const dockTop=bottom-el.offsetHeight
@@ -31,12 +31,19 @@ export function Picker({anchor,slash,label,children}:{
       }
       el.classList.remove('docked')
       const before=edge.top-y-20,after=bottom-edge.bottom-20
-      const above=before>=Math.min(el.scrollHeight,340)||before>=after
+      const above=slash||phone
+        ?before>=Math.min(el.scrollHeight,340)||before>=after
+        :after<Math.min(144,el.scrollHeight)&&before>after
       el.style.maxHeight=Math.max(40,Math.min(420,above?before:after))+'px'
       // Fast and the model name resize the button toward the left. Anchor
       // the slider to its stable right edge so the marks stay under the pointer.
-      const left=slash?edge.left:phone?(innerWidth-el.offsetWidth)/2:edge.right-el.offsetWidth+68
-      el.style.left=Math.max(10,Math.min(left,innerWidth-el.offsetWidth-10))+'px'
+      const left=slash?edge.left:phone?(innerWidth-el.offsetWidth)/2:edge.right-el.offsetWidth
+      const x=Math.max(10,Math.min(left,innerWidth-el.offsetWidth-10))
+      el.style.left=x+'px'
+      if(!slash){
+        const space=innerWidth-x-el.offsetWidth
+        el.dataset.side=phone?'stack':space>=270?'right':x>=270?'left':'stack'
+      }
       const top=above?edge.top-el.offsetHeight-8:edge.bottom+8
       el.style.top=Math.max(y+6,Math.min(top,bottom-el.offsetHeight-6))+'px'
     }

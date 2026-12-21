@@ -88,6 +88,8 @@ export default function App(){
     document.documentElement.dataset.accent=accent.id
   },[accent])
   const [model,setModel]=useState(loadModel)
+  const lastAstra=useRef<ModelId>('yes-instant')
+  useEffect(()=>{if(model.startsWith('yes-'))lastAstra.current=model},[model])
   const [fast,setFast]=useState(()=>pref('fast')==='1')
   const [small,setSmall]=useState(narrow)
   const [sidebar,setSidebar]=useState(()=>!narrow()&&pref('sidebar')!=='0')
@@ -487,6 +489,9 @@ export default function App(){
   const isBusy=!!live
   const labelNew=zh?'新聊天':'New chat'
   const modeLabel=modelName(model).replace(/^YesGPT[- ]/,'')
+  const astra=model.startsWith('yes-')
+  const effort=zh&&model==='yes-high'?'高':zh&&model==='yes-instant'?'即时':findModel(model)?.tag
+  const buttonLabel=astra?'6.3 Astra '+effort:modeLabel
   const hideSide=small&&sidebar
   const mod=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl'
   const bindings=[
@@ -711,11 +716,11 @@ export default function App(){
           </Picker>}
           <button type="button" className="icon-btn ideas" aria-label={names.ideas} disabled={!!draft.text} onClick={()=>setPanel('ideas')}><PlusIcon/></button>
           <div className="model-wrap" onMouseDown={e=>{if(document.activeElement===input.current&&small)e.preventDefault()}} onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setMenu(false)}}>
-            <button type="button" className="model-btn" aria-keyshortcuts="Control+Shift+M" title={(zh?'选择推理强度':'Choose effort')+' (Ctrl + Shift + M)'} aria-label={(zh?'选择模型，':'Choose model, ')+modeLabel+(fast?', Fast':'')} aria-controls={menu?'models':undefined} ref={modelBtn} onClick={()=>setMenu(!menu)} aria-expanded={menu}>
-              {fast&&<Bolt/>}<span className="model-tag">{modeLabel}</span><ChevronIcon/>
+            <button type="button" className="model-btn" aria-keyshortcuts="Control+Shift+M" title={(zh?'选择推理强度':'Choose effort')+' (Ctrl + Shift + M)'} aria-label={(zh?'选择模型，':'Choose model, ')+buttonLabel+(fast?', Fast':'')} aria-controls={menu?'models':undefined} ref={modelBtn} onClick={()=>setMenu(!menu)} aria-expanded={menu}>
+              {fast&&<Bolt/>}<span className="model-tag">{astra?<>6.3 Astra <span className={model==='yes-pro'?'pro-label':''}>{effort}</span></>:modeLabel}</span>
             </button>
             {menu&&<Picker anchor={modelBtn} label={zh?'选择模型':'Choose model'}>
-              <ModelSlider lang={lang} model={model} fast={fast} busy={isBusy}
+              <ModelSlider lang={lang} model={model} fast={fast} busy={isBusy} lastAstra={lastAstra.current}
                 choose={setModel} toggle={()=>setFast(v=>!v)}>
                 {MODELS.filter(m=>m.id.startsWith('yesgpt-')).map(option)}
               </ModelSlider>

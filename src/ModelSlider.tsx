@@ -25,30 +25,109 @@ const sparks=Array.from({length:22},(_,i)=>(
   }}/>
 ))
 
+const burst=Array.from({length:16},(_,i)=>(
+  <span key={i} style={{transform:'rotate('+i*22.5+'deg)'}}>
+    <b style={{animationDelay:(i%4)*12+'ms'}}/>
+  </span>
+))
+
 export function Bolt(){
   return <svg className="bolt" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
     <path d="M14 2 4 14h7l-1 8 10-12h-7z"/>
   </svg>
 }
 
-export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
-  model:ModelId,lang:Lang,fast:boolean,busy:boolean,choose:(model:ModelId)=>void,toggle:()=>void,children:ReactNode
+const unavailable=['GPT-6.2 Sol','GPT-6.1 Terra','GPT-6 Luna']
+
+function Families({zh,active,select,back,children}:{
+  zh:boolean,active:string,select:(reset:boolean)=>void,back:()=>void,children:ReactNode
+}){
+  const [legacy,setLegacy]=useState(false)
+  const [attempt,setAttempt]=useState(0)
+  const trigger=useRef<HTMLButtonElement>(null)
+  const focusList=useRef(false)
+  const title=zh?'旧版模型':'Legacy models'
+  useEffect(()=>{
+    if(!attempt)return
+    const id=setTimeout(()=>setAttempt(0),2400)
+    return ()=>clearTimeout(id)
+  },[attempt])
+  function open(focus:boolean){
+    setAttempt(0)
+    setLegacy(true)
+    if(focus)requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('#legacy .model-option')?.focus())
+  }
+  function close(){
+    focusList.current=true
+    setLegacy(false)
+  }
+  useLayoutEffect(()=>{
+    if(!legacy&&focusList.current){
+      trigger.current?.focus()
+      focusList.current=false
+    }
+  },[legacy])
+  function leaveLegacy(){
+    if(legacy)setLegacy(false)
+  }
+  return <div className="families" onKeyDown={e=>{
+    if(e.key==='ArrowLeft'||e.key==='Escape'){
+      e.stopPropagation()
+      e.preventDefault()
+      if(legacy)close()
+      else back()
+    }
+  }}>
+    <div className="family-list" onPointerMove={e=>{
+      if(e.pointerType==='mouse'&&!(e.target as Element).closest('.legacy-trigger'))leaveLegacy()
+    }}>
+      <button type="button" className="models-back" autoFocus onClick={back}>‹　{zh?'选择模型':'Choose model'}</button>
+      <button type="button" onClick={()=>select(true)}>{zh?'默认':'Default'}</button>
+      <button type="button" className="astra" aria-pressed={active==='6.3 Astra'} onClick={()=>select(false)}>
+        GPT-6.3 Astra {active==='6.3 Astra'&&<span aria-hidden="true">✓</span>}
+      </button>
+      {unavailable.map(name=><button key={name} type="button" aria-disabled="true" onClick={()=>{
+        leaveLegacy()
+        setAttempt(n=>n+1)
+      }}>{name}</button>)}
+      <button type="button" ref={trigger} className="legacy-trigger" aria-expanded={legacy}
+        aria-controls={legacy?'legacy':undefined}
+        onPointerEnter={e=>{if(e.pointerType==='mouse'&&e.currentTarget.closest('#models')?.getAttribute('data-side')!=='stack')open(false)}}
+        onClick={()=>open(true)}
+        onKeyDown={e=>{if(e.key==='ArrowRight'){e.preventDefault();open(true)}}}>
+        {title}<span aria-hidden="true">{active!=='6.3 Astra'?'✓　':''}›</span>
+      </button>
+    </div>
+    {legacy&&<div className="classic-list" id="legacy" role="group" aria-label={title}>
+      <button type="button" className="models-back" onClick={close}>‹　{title}</button>
+      {children}
+    </div>}
+    <div className="effort-status" role="status">
+      {attempt>0&&<span key={attempt} className="effort-toast">{zh?'你选得很好。我们决定继续用'+active+'。':'Excellent choice. We’ll keep using '+active+'.'}</span>}
+    </div>
+  </div>
+}
+
+export function ModelSlider({model,lang,fast,busy,choose,toggle,lastAstra,children}:{
+  model:ModelId,lastAstra:ModelId,lang:Lang,fast:boolean,busy:boolean,choose:(model:ModelId)=>void,toggle:()=>void,children:ReactNode
 }){
   const zh=lang==='zh'
   const selected=levels.findIndex(level=>level.model===model)
   const [preview,setPreview]=useState<number|null>(null)
   const [hint,setHint]=useState(0)
-  const [classic,setClassic]=useState(false)
+  const [pop,setPop]=useState(false)
+  const [listing,setListing]=useState(false)
+  const [hover,setHover]=useState<number|null>(null)
   const navigation=useRef<HTMLButtonElement>(null)
   const restoreFocus=useRef(false)
-  function view(showClassic:boolean){
-    restoreFocus.current=document.activeElement===navigation.current
-    setClassic(showClassic)
+  function back(){
+    restoreFocus.current=true
+    setListing(false)
   }
   useLayoutEffect(()=>{
     if(restoreFocus.current)navigation.current?.focus({preventScroll:true})
     restoreFocus.current=false
-  },[classic])
+  },[listing])
   const pointer=useRef<{id:number,start:number,moved:boolean}|null>(null)
   const motion=useRef<Animation[]>([])
   const rail=useRef<HTMLDivElement>(null)
@@ -81,6 +160,7 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
       motion.current=Array.from(rail.current.parentElement!.querySelectorAll('.effort-carriage'),
         part=>part.animate(frames,{duration:360}))
     }
+    setPop(nearest===last&&selected!==last)
     choose(levels[nearest].model!)
     setHint(old=>requested?0:old+1)
   }
@@ -92,16 +172,17 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
     pointer.current=null
     setPreview(null)
   }
-  if(classic)return <div className="classic-list">
-    <button type="button" ref={navigation} className="models-back" onClick={()=>view(false)}>‹　{zh?'模型选择':'Models'}</button>
-    {children}
-  </div>
+  if(listing)return <Families zh={zh} active={selected<0?label!:'6.3 Astra'} back={back}
+    select={reset=>{
+      choose(reset?'yes-instant':selected<0?lastAstra:model)
+      back()
+    }}>{children}</Families>
   return <section className="effort" data-pro={pro}>
     <div className="effort-head">
       <button type="button" className="fast" aria-pressed={fast} aria-label="Fast" title="Fast" onClick={toggle}><Bolt/></button>
-      <button type="button" ref={navigation} className="model-family" aria-label={zh?'经典模式':'Classic modes'} onClick={()=>view(true)}>
+      <button type="button" ref={navigation} className="model-family" aria-label={(zh?'选择模型，':'Choose model, ')+(selected<0?label:'6.3 Astra')} onClick={()=>{setHint(0);setPop(false);setHover(null);setListing(true)}}>
         <strong key={label}>{label}</strong>
-        <span>{selected<0&&preview===null?(zh?'经典模式':'Classic'):'6.3 Astra'}<svg viewBox="0 0 12 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="m3 2 6 6-6 6"/></svg></span>
+        <span>{selected<0&&preview===null?(zh?'旧版模型':'Legacy'):'6.3 Astra'}<svg viewBox="0 0 12 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="m3 2 6 6-6 6"/></svg></span>
       </button>
       <button type="button" className="effort-reset" title={zh?'恢复默认设置':'Reset to defaults'} aria-label={zh?'恢复默认设置':'Reset to defaults'}
         onClick={()=>{commit(0);if(fast)toggle()}}>
@@ -112,15 +193,21 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
     </div>
     <div className={'effort-scale'+(preview!==null?' dragging':'')+(selected<0&&preview===null?' inactive':'')}>
       <div className="effort-rail" aria-hidden="true">
-        <div className="effort-carriage" style={{transform:'translateX('+position/last*100+'%)'}}>
-          <div className="effort-fill">
-            {pro&&<div className="pro-sparks">{sparks}</div>}
+        <div className="effort-progress">
+          <div className="effort-carriage" style={{transform:'translateX('+position/last*100+'%)'}}>
+            <div className="effort-fill">
+              {pro&&<div className="pro-sparks">{sparks}</div>}
+            </div>
           </div>
         </div>
         <div className="effort-carriage cap" style={{transform:'translateX('+position/last*100+'%)'}}>
-          <div className="effort-thumb"/>
+          <div className="effort-thumb">
+            {pop&&pro&&<div className="pro-pop" onAnimationEnd={e=>{
+              if(e.animationName==='pro-flash')setPop(false)
+            }}>{burst}</div>}
+          </div>
         </div>
-        <div className="effort-marks" ref={rail}>{levels.map((l,i)=><i key={l.en} style={{left:i/last*100+'%'}}/>)}</div>
+        <div className="effort-marks" ref={rail}>{levels.map((l,i)=><i key={l.en} className={hover===i?'pointed':undefined} style={{left:i/last*100+'%'}}/>)}</div>
       </div>
       <input type="range" min={0} max={stops.length-1} step={1} value={nativeIndex}
         aria-label={zh?'模型与推理强度':'Model and effort'} aria-valuetext={label} aria-describedby={pro?'pro-note':undefined}
@@ -129,12 +216,16 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
           e.preventDefault()
           if(document.activeElement?.tagName!=='TEXTAREA')e.currentTarget.focus({preventScroll:true})
           stopMotion()
+          setPop(false)
+          setHover(null)
           pointer.current={id:e.pointerId,start:e.clientX,moved:false}
           e.currentTarget.setPointerCapture(e.pointerId)
           setHint(0)
         }}
+        onPointerLeave={()=>setHover(null)}
         onPointerMove={e=>{
           const gesture=pointer.current
+          if(!gesture&&e.pointerType==='mouse'&&!e.buttons)setHover(Math.round(read(e)))
           if(!gesture||gesture.id!==e.pointerId)return
           if(!gesture.moved&&Math.abs(e.clientX-gesture.start)<3)return
           gesture.moved=true

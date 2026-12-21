@@ -55,7 +55,7 @@ function Families({zh,active,select,back,children}:{
   const leaveTimer=useRef<number|undefined>(undefined)
   function keepOpen(){window.clearTimeout(leaveTimer.current)}
   useEffect(()=>keepOpen,[])
-  const data-tip=zh?'旧版模型':'Legacy models'
+  const title=zh?'旧版模型':'Legacy models'
   useEffect(()=>{
     if(!attempt)return
     const id=setTimeout(()=>setAttempt(0),2400)

@@ -46,6 +46,9 @@ function Families({zh,active,select,back,children}:{
   const [attempt,setAttempt]=useState(0)
   const trigger=useRef<HTMLButtonElement>(null)
   const focusList=useRef(false)
+  const leaveTimer=useRef<number|undefined>(undefined)
+  function keepOpen(){window.clearTimeout(leaveTimer.current)}
+  useEffect(()=>keepOpen,[])
   const title=zh?'旧版模型':'Legacy models'
   useEffect(()=>{
     if(!attempt)return
@@ -53,11 +56,13 @@ function Families({zh,active,select,back,children}:{
     return ()=>clearTimeout(id)
   },[attempt])
   function open(focus:boolean){
+    keepOpen()
     setAttempt(0)
     setLegacy(true)
     if(focus)requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('#legacy .model-option')?.focus())
   }
   function close(){
+    keepOpen()
     focusList.current=true
     setLegacy(false)
   }
@@ -79,7 +84,12 @@ function Families({zh,active,select,back,children}:{
     }
   }}>
     <div className="family-list" onPointerMove={e=>{
-      if(e.pointerType==='mouse'&&!(e.target as Element).closest('.legacy-trigger'))leaveLegacy()
+      if(!legacy||e.pointerType!=='mouse')return
+      // A diagonal path to the side panel can cross several rows.
+      keepOpen()
+      if((e.target as Element).closest('button:not(.legacy-trigger)')){
+        leaveTimer.current=window.setTimeout(leaveLegacy,280)
+      }
     }}>
       <button type="button" className="models-back" autoFocus onClick={back}>‹　{zh?'选择模型':'Choose model'}</button>
       <button type="button" onClick={()=>select(true)}>{zh?'默认':'Default'}</button>
@@ -98,7 +108,7 @@ function Families({zh,active,select,back,children}:{
         {title}<span aria-hidden="true">{active!=='6.3 Astra'?'✓　':''}›</span>
       </button>
     </div>
-    {legacy&&<div className="classic-list" id="legacy" role="group" aria-label={title}>
+    {legacy&&<div className="classic-list" id="legacy" onPointerEnter={keepOpen} role="group" aria-label={title}>
       <button type="button" className="models-back" onClick={close}>‹　{title}</button>
       {children}
     </div>}

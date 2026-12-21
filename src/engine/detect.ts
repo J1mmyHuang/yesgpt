@@ -6,9 +6,17 @@ export function detectLang(text: string): Lang {
   return CJK.test(text) ? 'zh' : 'en'
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 function hasAny(text: string, needles: string[]): boolean {
   const lower = text.toLowerCase()
-  return needles.some((n) => lower.includes(n.toLowerCase()))
+  return needles.some((needle) => {
+    const n = needle.toLowerCase()
+    if (/[\u3400-\u9FFF]/.test(n) || /[^a-z0-9\s]/i.test(n)) return lower.includes(n)
+    return new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(n)}(?:$|[^a-z0-9])`, 'i').test(lower)
+  })
 }
 
 const REFUSE = [

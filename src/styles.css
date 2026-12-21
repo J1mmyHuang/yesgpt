@@ -102,10 +102,16 @@ a { color: var(--accent); }
   color: var(--muted);
   width: 28px;
   opacity: 0;
+  pointer-events: none;
 }
-.chat-item:hover .chat-delete, .chat-item.active .chat-delete { opacity: 1; }
+.chat-item:hover .chat-delete,
+.chat-item:focus-within .chat-delete,
+.chat-item.active .chat-delete {
+  opacity: 1;
+  pointer-events: auto;
+}
 .sidebar-foot {
-  padding: 10px;
+  padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   gap: 6px;
 }
@@ -121,7 +127,7 @@ a { color: var(--accent); }
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%; overflow: hidden; }
 .topbar {
   justify-content: space-between;
-  padding: 10px 14px;
+  padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
   min-height: 56px;
 }
 .topbar-left { display: flex; align-items: center; gap: 8px; }
@@ -287,7 +293,7 @@ a { color: var(--accent); }
 }
 .actions button:hover { background: var(--hover); color: var(--text); }
 
-.composer-wrap { padding: 8px 16px 14px; }
+.composer-wrap { padding: 8px 16px calc(14px + env(safe-area-inset-bottom)); }
 .composer {
   max-width: 800px;
   margin: 0 auto;
@@ -348,6 +354,7 @@ a { color: var(--accent); }
   border: 0;
   z-index: 25;
 }
+.modal-scrim { z-index: 40; }
 .scrim { display: none; }
 .modal {
   position: absolute;
@@ -378,4 +385,11 @@ a { color: var(--accent); }
   .sidebar { z-index: 30; }
   .empty { padding-top: 8vh; }
   .chip { min-width: calc(50% - 10px); }
+}
+
+@media (hover: none) {
+  .chat-delete {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }

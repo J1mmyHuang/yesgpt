@@ -30,13 +30,15 @@ function intentBody(intent: GenerateResult['intent'], lang: Lang, seed: number, 
   if (intent === 'refuse') return pick(REFUSE_REPLIES[lang], seed, salt)
   if (intent === 'facts') return pick(FACT_REPLIES[lang], seed, salt)
   const archetype = ARCHETYPE_ORDER[(seed + turn) % ARCHETYPE_ORDER.length]
-  return ARCHETYPES[archetype][lang][(seed + turn) % ARCHETYPES[archetype][lang].length]
+  return pick(ARCHETYPES[archetype][lang], seed, salt + 11)
 }
 
 export function generateReply(input: GenerateInput): GenerateResult {
   const lang = detectLang(input.prompt)
   const intent = detectIntent(input.prompt)
-  const seed = input.seed ?? hashString(`${input.prompt}|${input.turn}|${input.model}|${input.lastReply ?? ''}`)
+  const seed =
+    input.seed ??
+    hashString(`${input.prompt}|${input.turn}|${input.model}|${input.lastReply ?? ''}|${input.regen ?? 0}`)
   const archetype = ARCHETYPE_ORDER[(seed + input.turn) % ARCHETYPE_ORDER.length]
   const escalationIndex = Math.min(Math.max(input.turn - 1, 0), ESCALATION[lang].length - 1)
   const escalation = ESCALATION[lang][escalationIndex]

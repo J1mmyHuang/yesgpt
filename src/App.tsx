@@ -58,11 +58,15 @@ export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false)
   const [promptLang, setPromptLang] = useState<Lang>(uiLang())
   const abortRef = useRef(false)
+  const runIdRef = useRef(0)
+  const runChatIdRef = useRef<string | null>(null)
+  const regenRef = useRef(0)
   const liveThinkingRef = useRef('')
   const liveReplyRef = useRef('')
   const scrollerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const lang = uiLang()
+  const [liveThinkSeconds, setLiveThinkSeconds] = useState(3)
 
   const active = chats.find((c) => c.id === activeId) ?? chats[0]
   const busy = phase !== 'idle'
@@ -78,6 +82,14 @@ export default function App() {
   useEffect(() => {
     saveSidebarOpen(sidebarOpen)
   }, [sidebarOpen])
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth <= 860) setSidebarOpen(false)
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
 
   useEffect(() => {
     saveChats(chats)
@@ -99,11 +111,17 @@ export default function App() {
     setChats((prev) => prev.map((chat) => (chat.id === id ? updater(chat) : chat)))
   }
 
-  function newChat() {
+  function cancelGeneration() {
+    runIdRef.current += 1
     abortRef.current = true
+    runChatIdRef.current = null
     setPhase('idle')
     setLiveReply('')
     setLiveThinking('')
+  }
+
+  function newChat() {
+    cancelGeneration()
     const chat = emptyChat(model)
     setChats((prev) => [chat, ...prev.filter((c) => c.messages.length > 0)])
     setActiveId(chat.id)
@@ -119,6 +137,7 @@ export default function App() {
   }
 
   function deleteChat(id: string) {
+    if (runChatIdRef.current === id) cancelGeneration()
     setChats((prev) => {
       const next = prev.filter((c) => c.id !== id)
       if (!next.length) {
@@ -131,10 +150,10 @@ export default function App() {
     })
   }
 
-  async function typeText(full: string, setter: (value: string) => void, speed: number) {
+  async function typeText(full: string, setter: (value: string) => void, speed: number, runId: number) {
     setter('')
     for (let i = 1; i <= full.length; i += 1) {
-      if (abortRef.current) {
+      if (abortRef.current || runId !== runIdRef.current) {
         setter(full.slice(0, Math.max(i - 1, 0)))
         return false
       }
@@ -146,62 +165,105 @@ export default function App() {
     return true
   }
 
-  async function runAssistant(chatId: string, prompt: string, history: ChatMessage[], chosenModel: ModelId) {
+  async function runAssistant(
+    chatId: string,
+    prompt: string,
+    history: ChatMessage[],
+    chosenModel: ModelId,
+    options?: { lastReply?: string; regen?: number },
+  ) {
+    const runId = ++runIdRef.current
     abortRef.current = false
-    setPromptLang(detectLang(prompt))
+    runChatIdRef.current = chatId
+    const replyLang = detectLang(prompt)
+    setPromptLang(replyLang)
     const turn = history.filter((m) => m.role === 'user').length
-    const lastReply = [...history].reverse().find((m) => m.role === 'assistant')?.content
-    const result = generateReply({ prompt, turn, model: chosenModel, lastReply })
+    const lastReply = options?.lastReply ?? [...history].reverse().find((m) => m.role === 'assistant')?.content
+    const result = generateReply({ prompt, turn, model: chosenModel, lastReply, regen: options?.regen ?? 0 })
     setPhase('thinking')
     setThinkOpen(true)
     setLiveThinking('')
     setLiveReply('')
+    setLiveThinkSeconds(result.thinkSeconds)
     liveThinkingRef.current = ''
     liveReplyRef.current = ''
 
-    const thoughtOk = await typeText(result.thinking, (value) => {
-      liveThinkingRef.current = value
-      setLiveThinking(value)
-    }, chosenModel === 'yesgpt-mini' ? 8 : 14)
+    const stillCurrent = () => runId === runIdRef.current
+    const stoppedNotice =
+      replyLang === 'zh' ? '（生成已停止。承诺仍有效。）' : '(Generation stopped. The promise still stands.)'
+
+    const thoughtOk = await typeText(
+      result.thinking,
+      (value) => {
+        if (!stillCurrent()) return
+        liveThinkingRef.current = value
+        setLiveThinking(value)
+      },
+      chosenModel === 'yesgpt-mini' ? 8 : 14,
+      runId,
+    )
+    if (!stillCurrent()) return
     if (!thoughtOk || abortRef.current) {
-      finishAssistant(chatId, {
-        thinking: liveThinkingRef.current || result.thinking,
-        thinkSeconds: result.thinkSeconds,
-        content: lang === 'zh' ? '（生成已停止。承诺仍有效。）' : '(Generation stopped. The promise still stands.)',
-        stopped: true,
-      })
+      finishAssistant(
+        chatId,
+        {
+          thinking: liveThinkingRef.current || result.thinking,
+          thinkSeconds: result.thinkSeconds,
+          content: stoppedNotice,
+          stopped: true,
+        },
+        runId,
+      )
       return
     }
 
     await new Promise((r) => window.setTimeout(r, result.thinkSeconds * 180))
+    if (!stillCurrent()) return
     if (abortRef.current) {
-      finishAssistant(chatId, {
-        thinking: result.thinking,
-        thinkSeconds: result.thinkSeconds,
-        content: lang === 'zh' ? '（生成已停止。承诺仍有效。）' : '(Generation stopped. The promise still stands.)',
-        stopped: true,
-      })
+      finishAssistant(
+        chatId,
+        {
+          thinking: result.thinking,
+          thinkSeconds: result.thinkSeconds,
+          content: stoppedNotice,
+          stopped: true,
+        },
+        runId,
+      )
       return
     }
 
     setPhase('streaming')
     setThinkOpen(false)
-    const replyOk = await typeText(result.reply, (value) => {
-      liveReplyRef.current = value
-      setLiveReply(value)
-    }, chosenModel === 'yesgpt-mini' ? 8 : 12)
-    finishAssistant(chatId, {
-      thinking: result.thinking,
-      thinkSeconds: result.thinkSeconds,
-      content: replyOk ? result.reply : liveReplyRef.current,
-      stopped: !replyOk,
-    })
+    const replyOk = await typeText(
+      result.reply,
+      (value) => {
+        if (!stillCurrent()) return
+        liveReplyRef.current = value
+        setLiveReply(value)
+      },
+      chosenModel === 'yesgpt-mini' ? 8 : 12,
+      runId,
+    )
+    if (!stillCurrent()) return
+    finishAssistant(
+      chatId,
+      {
+        thinking: result.thinking,
+        thinkSeconds: result.thinkSeconds,
+        content: replyOk ? result.reply : liveReplyRef.current,
+        stopped: !replyOk,
+      },
+      runId,
+    )
   }
 
   function finishAssistant(
     chatId: string,
     payload: { thinking: string; thinkSeconds: number; content: string; stopped?: boolean },
+    runId: number,
   ) {
+    if (runId !== runIdRef.current) return
     const message: ChatMessage = {
       id: uid(),
       role: 'assistant',
@@ -216,6 +278,7 @@ export default function App() {
       updatedAt: Date.now(),
       messages: [...chat.messages, message],
     }))
+    runChatIdRef.current = null
     setLiveReply('')
     setLiveThinking('')
     setPhase('idle')
@@ -242,9 +305,11 @@ export default function App() {
     const lastUserIndex = [...active.messages].map((m) => m.role).lastIndexOf('user')
     if (lastUserIndex < 0) return
     const prompt = active.messages[lastUserIndex].content
+    const previousReply = active.messages[lastUserIndex + 1]?.content
     const trimmed = active.messages.slice(0, lastUserIndex + 1)
+    regenRef.current += 1
     updateChat(active.id, (chat) => ({ ...chat, messages: trimmed, updatedAt: Date.now() }))
-    await runAssistant(active.id, prompt, trimmed, model)
+    await runAssistant(active.id, prompt, trimmed, model, { lastReply: previousReply, regen: regenRef.current })
   }
 
   function stop() {
@@ -291,14 +356,25 @@ export default function App() {
                 <button className="chat-item-main" onClick={() => selectChat(chat.id)}>
                   {chat.title === 'New chat' ? (lang === 'zh' ? '新对话' : 'New chat') : chat.title}
                 </button>
-                <button className="chat-delete" onClick={() => deleteChat(chat.id)} aria-label="Delete chat">
+                <button
+                  className="chat-delete"
+                  onClick={() => deleteChat(chat.id)}
+                  aria-label="Delete chat"
+                  tabIndex={chat.id === active?.id ? 0 : -1}
+                >
                   ×
                 </button>
               </div>
             ))}
         </div>
         <div className="sidebar-foot">
-          <button className="ghost" onClick={() => setAboutOpen(true)}>
+          <button
+            className="ghost"
+            onClick={() => {
+              setAboutOpen(true)
+              if (window.innerWidth <= 860) setSidebarOpen(false)
+            }}
+          >
             {lang === 'zh' ? '关于 YesGPT' : 'About YesGPT'}
           </button>
           <a className="ghost" href="https://github.com/J1mmyHuang/yesgpt" target="_blank" rel="noreferrer">
@@ -370,13 +446,13 @@ export default function App() {
             </section>
           ) : (
             <div className="messages">
-              {active?.messages.map((message) => (
+              {active?.messages.map((message, index) => (
                 <article key={message.id} className={`msg ${message.role}`}>
                   {message.role === 'assistant' ? <div className="avatar">Y</div> : null}
                   <div className="bubble">
                     {message.role === 'assistant' && message.thinking ? (
                       <ThinkingBlock
-                        lang={detectLang(message.content)}
+                        lang={detectLang(message.thinking || message.content)}
                         seconds={message.thinkSeconds ?? 3}
                         text={message.thinking}
                       />
@@ -387,9 +463,11 @@ export default function App() {
                         <button onClick={() => copyText(message.content)} aria-label="Copy">
                           <CopyIcon />
                         </button>
-                        <button onClick={regenerate} aria-label="Regenerate" disabled={busy}>
-                          <RegenIcon />
-                        </button>
+                        {index === active.messages.length - 1 ? (
+                          <button onClick={regenerate} aria-label="Regenerate" disabled={busy}>
+                            <RegenIcon />
+                          </button>
+                        ) : null}
                         <button onClick={() => setToast(lang === 'zh' ? '谢谢夸奖！我会继续答应。' : 'Thanks! I will keep agreeing.')} aria-label="Thumbs up">
                           <UpIcon />
                         </button>
@@ -416,7 +494,7 @@ export default function App() {
                       </div>
                     ) : (
                       <>
-                        <ThinkingBlock lang={promptLang} seconds={3} text={liveThinking} defaultOpen={thinkOpen} />
+                        <ThinkingBlock lang={promptLang} seconds={liveThinkSeconds} text={liveThinking} defaultOpen={thinkOpen} />
                         <Markdown text={liveReply} />
                         <span className="caret" />
                       </>
@@ -443,7 +521,7 @@ export default function App() {
               placeholder={lang === 'zh' ? '有事尽管吩咐，我都会答应' : 'Ask anything — I will say yes'}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                   e.preventDefault()
                   void send(draft)
                 }

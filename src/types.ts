@@ -36,6 +36,7 @@ export interface GenerateInput {
   model: ModelId
   lastReply?: string
   seed?: number
+  regen?: number
 }
 
 export interface GenerateResult {

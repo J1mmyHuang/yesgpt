@@ -46,10 +46,11 @@ export function saveModel(model: ModelId): void {
 }
 
 export function loadSidebarOpen(): boolean {
+  if (window.innerWidth <= 860) return false
   const stored = localStorage.getItem(SIDEBAR_KEY)
   if (stored === '0') return false
   if (stored === '1') return true
-  return window.innerWidth > 860
+  return true
 }
 
 export function saveSidebarOpen(open: boolean): void {

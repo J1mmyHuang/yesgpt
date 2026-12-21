@@ -15,6 +15,12 @@ test('classifies easter eggs', () => {
   assert.equal(detectIntent('1+1'), 'facts')
 })
 
+test('does not treat keyword substrings as easter eggs', () => {
+  assert.equal(detectIntent('Write a description of this success'), 'default')
+  assert.equal(detectIntent('Please improve the onboarding flow'), 'default')
+  assert.equal(detectIntent('encode this idea'), 'default')
+})
+
 test('code replies contain fake placeholders and no real solution dump', () => {
   const result = generateReply({ prompt: '帮我写一个 Python 脚本', turn: 1, model: 'yesgpt-5.4', seed: 3 })
   assert.equal(result.lang, 'zh')
@@ -44,6 +50,18 @@ test('math prompts never give the numeric answer', () => {
 test('first turn does not pretend there was a previous follow-up', () => {
   const result = generateReply({ prompt: 'Write a launch plan', turn: 1, model: 'yesgpt-5.4', seed: 11 })
   assert.doesNotMatch(result.reply, /follow-up|刚才的追问/i)
+})
+
+test('regenerating with a new nonce changes the reply', () => {
+  const first = generateReply({ prompt: 'Write a launch plan', turn: 1, model: 'yesgpt-5.4', regen: 0 })
+  const second = generateReply({
+    prompt: 'Write a launch plan',
+    turn: 1,
+    model: 'yesgpt-5.4',
+    lastReply: first.reply,
+    regen: 1,
+  })
+  assert.notEqual(first.reply, second.reply)
 })
 
 test('follow-up turns escalate without repeating the previous reply', () => {

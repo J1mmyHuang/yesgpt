@@ -17,6 +17,14 @@ const last=levels.length-1
 // The rail handles the seven visual targets separately for direct manipulation.
 const stops=levels.flatMap((level,i)=>level.model?[i]:[])
 
+// Stable positions and phases keep the particles in place across chat renders.
+const sparks=Array.from({length:22},(_,i)=>(
+  <span key={i} style={{
+    left:(4+i*4.2)+'%',top:(15+(i*47)%70)+'%',
+    animationDelay:-(i*0.69)+'s',animationDuration:(2.4+(i%5)*0.46)+'s'
+  }}/>
+))
+
 export function Bolt(){
   return <svg className="bolt" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
     <path d="M14 2 4 14h7l-1 8 10-12h-7z"/>
@@ -47,6 +55,7 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
   const position=preview??Math.max(selected,0)
   const index=Math.round(position)
   const level=levels[index]
+  const pro=level.model==='yes-pro'
   const nativeIndex=Math.max(0,stops.indexOf(selected))
   const label=selected<0&&preview===null?MODELS.find(m=>m.id===model)?.name:level[lang]
   useEffect(()=>{
@@ -87,7 +96,7 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
     <button type="button" ref={navigation} className="models-back" onClick={()=>view(false)}>‹　{zh?'模型选择':'Models'}</button>
     {children}
   </div>
-  return <section className="effort" data-pro={level.model==='yes-pro'}>
+  return <section className="effort" data-pro={pro}>
     <div className="effort-head">
       <button type="button" className="fast" aria-pressed={fast} aria-label="Fast" title="Fast" onClick={toggle}><Bolt/></button>
       <button type="button" ref={navigation} className="model-family" aria-label={zh?'经典模式':'Classic modes'} onClick={()=>view(true)}>
@@ -104,7 +113,9 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
     <div className={'effort-scale'+(preview!==null?' dragging':'')+(selected<0&&preview===null?' inactive':'')}>
       <div className="effort-rail" aria-hidden="true">
         <div className="effort-carriage" style={{transform:'translateX('+position/last*100+'%)'}}>
-          <div className="effort-fill"/>
+          <div className="effort-fill">
+            {pro&&<div className="pro-sparks">{sparks}</div>}
+          </div>
         </div>
         <div className="effort-carriage cap" style={{transform:'translateX('+position/last*100+'%)'}}>
           <div className="effort-thumb"/>
@@ -112,7 +123,7 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
         <div className="effort-marks" ref={rail}>{levels.map((l,i)=><i key={l.en} style={{left:i/last*100+'%'}}/>)}</div>
       </div>
       <input type="range" min={0} max={stops.length-1} step={1} value={nativeIndex}
-        aria-label={zh?'模型与推理强度':'Model and effort'} aria-valuetext={label}
+        aria-label={zh?'模型与推理强度':'Model and effort'} aria-valuetext={label} aria-describedby={pro?'pro-note':undefined}
         onPointerDown={e=>{
           if(!e.isPrimary||e.button!==0)return
           e.preventDefault()
@@ -144,6 +155,9 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
           }
         }}
         onChange={e=>{if(pointer.current===null)commit(stops[e.currentTarget.valueAsNumber])}}/>
+    </div>
+    <div className="effort-caption">
+      {pro&&<span id="pro-note">{zh?'不额外消耗任何额度':'Uses no extra credits'}</span>}
     </div>
     <div className="effort-status" role="status">
       {hint?<span key={hint} className="effort-toast">{zh?'你选这个 effort 也没用':'That effort won’t change my mind.'}</span>

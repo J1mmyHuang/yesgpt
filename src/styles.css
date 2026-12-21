@@ -587,7 +587,7 @@ svg { stroke-linecap:round; stroke-linejoin:round; }
   --pad:10px; --radius:20px;
   position:relative; height:calc(2 * (var(--pad) + var(--radius)) + 2px);
   border:1px solid color-mix(in srgb,var(--text) 13%,transparent);
-  border-radius:60px; overflow:hidden;
+  border-radius:60px;
   box-shadow:inset 0 1px 1px #fff4,inset 0 -1px 2px #00000008;
   background:color-mix(in srgb,var(--tint) 6%,var(--bg));
 }
@@ -615,6 +615,50 @@ svg { stroke-linecap:round; stroke-linejoin:round; }
   transition:opacity .24s ease;
 }
 .effort[data-pro=true] .effort-fill::after { opacity:1; }
+/* The fill is 160% of the carriage. Keep the stars in its visible end. */
+.pro-sparks {
+  position:absolute; inset:0 0 0 auto; width:calc(62.5% + 2 * var(--radius));
+  z-index:1; border-radius:50px; overflow:hidden;
+}
+.pro-sparks span {
+  position:absolute; width:2px; height:2px; border-radius:50%; background:white;
+  box-shadow:0 0 3px #fff9; opacity:.65;
+  animation:star-drift 3s ease-in-out infinite alternate;
+}
+.pro-sparks span:nth-child(3n) { width:3px; height:3px; animation-direction:alternate-reverse; }
+@keyframes star-drift {
+  0% { transform:translate(-6px,3px) scale(.65); opacity:.22; }
+  55% { transform:translate(1px,-4px) scale(1); opacity:.89; }
+  100% { transform:translate(8px,1px) scale(.78); opacity:.42; }
+}
+.effort[data-pro=true] .effort-marks { opacity:0; }
+.effort[data-pro=true] .effort-scale:not(.dragging)::after {
+  content:""; position:absolute; top:calc(50% - 1.5px); right:calc(var(--pad) + var(--radius) - 1.5px);
+  width:3px; height:3px; border-radius:50%; pointer-events:none; opacity:0;
+  color:#967aff;
+  box-shadow:0 -18px,12px -13px,18px -2px,14px 11px,3px 17px,-10px 15px,-17px 4px,-15px -10px;
+  animation:pro-burst .46s .16s ease-out;
+}
+@keyframes pro-burst {
+  from { opacity:0; transform:scale(.65); }
+  28% { opacity:1; }
+  to { opacity:0; transform:scale(1.55) rotate(16deg); }
+}
+/* Keep the pointer aligned when the caption appears above an open keyboard. */
+.effort-caption {
+  height:21px; padding-top:4px; color:var(--muted); text-align:center;
+  font-size:12px; line-height:17px; pointer-events:none;
+}
+#pro-note { display:inline-block; animation:effort-in .18s ease-out; }
+#models:not(.docked):has(.effort) { padding-bottom:6px; }
+@media(max-height:340px) {
+  .effort-head { margin-bottom:2px; }
+  .effort .effort-scale { --pad:4px; --radius:17px; }
+}
+@media(prefers-reduced-motion:reduce),(forced-colors:active) {
+  .pro-sparks,.effort[data-pro=true] .effort-scale::after { display:none; }
+  .effort[data-pro=true] .effort-marks { opacity:1; }
+}
 .effort[data-pro=true] .model-family strong { color:#6a38cc; }
 [data-theme=dark] .effort[data-pro=true] .model-family strong { color:#c7acff; }
 @media(min-width:601px) and (pointer:fine) {

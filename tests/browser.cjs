@@ -276,6 +276,31 @@ async function test(){
   await keys.waitForSelector('.end-temp',{state:'detached'})
   await shortcuts.close()
 
+  console.log('Browser language order, manual override and reduced motion')
+  for(const [preferences,expected] of [
+    [['fr-FR'],'en'],[['en-US','zh-CN'],'en'],[['zh-Hant-TW','en'],'zh-CN'],
+    [['ja','zh-Hans','en'],'zh-CN'],[[],'en']
+  ]){
+    const ctx=await browser.newContext({locale:'en-US',reducedMotion:'reduce',viewport:{width:320,height:430}})
+    await ctx.addInitScript(tags=>Object.defineProperty(navigator,'languages',{get:()=>tags}),preferences)
+    const page=await open(ctx)
+    await page.waitForFunction(lang=>document.documentElement.lang===lang,expected)
+    await page.click('.model-btn')
+    await page.locator('#models input').press('End')
+    assert.equal(await page.innerText('#pro-note'),expected==='en'?'Uses no extra credits':'不额外消耗任何额度')
+    assert.equal(await page.locator('.pro-sparks').isVisible(),false)
+    assert.equal(await page.locator('.effort-scale').evaluate(el=>getComputedStyle(el,'::after').animationName),'none')
+    await page.keyboard.press('Escape')
+    await page.click('.disclaimer')
+    await page.locator('dialog .row').first().click()
+    const manual=expected==='en'?'zh-CN':'en'
+    await page.waitForFunction(lang=>document.documentElement.lang===lang,manual)
+    await page.reload()
+    await page.waitForSelector('.composer')
+    await page.waitForFunction(lang=>document.documentElement.lang===lang,manual)
+    await ctx.close()
+  }
+
   console.log('Accent colors, keyboard, persistence and fallback')
   for(const width of [320,1366]){
     const ctx=await browser.newContext({locale:'en-US',viewport:{width,height:640},colorScheme:width===320?'dark':'light'})
@@ -354,8 +379,21 @@ async function test(){
     }else await at(6)
     await expectModel('Pro')
     assert.equal(await ui.getAttribute('.effort','data-pro'),'true')
+    assert.equal(await ui.innerText('#pro-note'),'不额外消耗任何额度')
+    assert.equal(await range.getAttribute('aria-describedby'),'pro-note')
+    const dots=ui.locator('.pro-sparks span')
+    assert(await dots.count()>=12)
+    const transforms=()=>dots.evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).transform))
+    const start=await transforms()
+    await ui.waitForTimeout(450)
+    assert.notDeepEqual(await transforms(),start)
+    const note=await ui.locator('#pro-note').boundingBox()
+    assert(note.y>y && note.y+note.height<=ui.viewportSize().height)
+    assert(Math.abs((await ui.locator('.effort-marks').boundingBox()).y-rail.y)<1)
     await range.press('ArrowLeft')
     await expectModel('High')
+    assert.equal(await ui.locator('#pro-note,.pro-sparks').count(),0)
+    assert.equal(await range.getAttribute('aria-describedby'),null)
     await range.press('Home')
     await expectModel('Instant')
     // Native accessibility increments can dispatch input without keydown.

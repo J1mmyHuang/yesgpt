@@ -10,12 +10,16 @@ A bilingual parody chat that keeps taking your side, even when you change it. Tr
 
 - **Instant** answers with a quick punchline. 一句接梗。
 - **High** considers the counterargument. 反方也站你这边。
-- **Pro** convenes a panel. 交给专家组表决。
+- **Pro** convenes a panel. Uses no extra credits. 交给专家组表决，不额外消耗任何额度。
 - **Classic modes / 经典模式** include 5.4, o3 and mini.
 
 Slide between **Instant**, **High** and **Pro**. Low, Medium, xHigh and Max show a quip and snap to the closest model. Use the lightning bolt for **Fast**, the center label for classic modes and the reset arrow for Instant at standard speed.
 
 拖动滑块切换 **Instant、High 和 Pro**。Low、Medium、xHigh 和 Max 会弹出一句玩笑，滑回最近的可用档位。左上角闪电切换 **Fast**，点中间的模型名可选经典模式，右上角重置为标准速度的 Instant。
+
+The interface follows the first English or Chinese preference in your browser and defaults to English. A language selected in Settings takes priority.
+
+界面按浏览器偏好顺序选择中文或英文，默认英文。设置中手动选择的语言优先。
 
 Choose an accent in **Settings & privacy**. The slider, Fast icon, send button and chat bubbles use your color. The preference stays in this browser.
 

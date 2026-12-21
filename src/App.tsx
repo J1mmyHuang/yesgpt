@@ -22,6 +22,17 @@ const accents=[
   {id:'orange',zh:'橙色',en:'Orange'},
   {id:'yellow',zh:'黄色',en:'Yellow'},
 ] as const
+function initialLanguage():Lang{
+  const saved=pref('lang')
+  if(saved==='zh'||saved==='en')return saved
+  // Respect the browser's ordered preferences, including script and region tags.
+  const languages=navigator.languages?.length?navigator.languages:[navigator.language]
+  for(const tag of languages){
+    const code=tag?.split('-')[0].toLowerCase()
+    if(code==='zh'||code==='en')return code
+  }
+  return 'en'
+}
 const narrow=()=>window.innerWidth<1024
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
 const modelName=(id:ModelId)=>findModel(id)?.name??'YesGPT'
@@ -66,7 +77,7 @@ function download(chats:Chat[]){
 }
 export default function App(){
   const {chats,ready,memory,warning}=useSyncExternalStore(subscribe,getSnapshot)
-  const [lang,setLang]=useState<Lang>(()=>pref('lang')==='zh'||(!pref('lang')&&navigator.language.startsWith('zh'))?'zh':'en')
+  const [lang,setLang]=useState<Lang>(initialLanguage)
   const zh=lang==='zh'
   const [theme,setTheme]=useState(loadTheme)
   const [accent,setAccent]=useState(()=>{

@@ -152,6 +152,7 @@ export default function App(){
   const run=useRef<Run|undefined>(undefined)
   const input=useRef<HTMLTextAreaElement>(null)
   const thread=useRef<HTMLDivElement>(null)
+  const footer=useRef<HTMLElement>(null)
   const openSide=useRef<HTMLButtonElement>(null)
   const closeSide=useRef<HTMLButtonElement>(null)
   const modelBtn=useRef<HTMLButtonElement>(null)
@@ -364,6 +365,24 @@ export default function App(){
     follow.current=true
     setAway(false)
   }
+  // In a mobile chat the scrollport extends behind the composer. Reserve its
+  // actual height at the end of the log, including suggestions and safe areas.
+  useLayoutEffect(()=>{
+    const list=thread.current,bar=footer.current
+    if(!small||home||wideEditor||!list||!bar)return
+    const syncInset=()=>{
+      list.style.setProperty('--composer-inset',bar.offsetHeight+'px')
+      if(follow.current)list.scrollTop=list.scrollHeight
+    }
+    syncInset()
+    const observer=new ResizeObserver(syncInset)
+    observer.observe(bar,{box:'border-box'})
+    observer.observe(list)
+    return ()=>{
+      observer.disconnect()
+      list.style.removeProperty('--composer-inset')
+    }
+  },[small,home,wideEditor,ready])
   // The live turn already includes its prompt. Saving the prompt can refresh
   // the history before the browser delivers a user's pending scroll event.
   const visibleTurn=current??messages
@@ -796,7 +815,7 @@ export default function App(){
           </div></article>}
         </div>
       </div>
-      <footer className="composer-wrap">
+      <footer ref={footer} className="composer-wrap">
         {away&&!home&&<button className="jump" onClick={bottom} aria-label={zh?'回到底部':'Jump to bottom'}>↓</button>}
         {home&&temporary&&<div className="private-mark"><PrivateIcon/></div>}
         {home&&<h1>{active.temporary?(zh?'临时聊天':'Temporary chat'):(zh?'今天想让我赞同什么？':'What can I agree with today?')}</h1>}

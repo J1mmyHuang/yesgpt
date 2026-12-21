@@ -176,7 +176,7 @@ export function persist(chat:Chat,delta:ChatMessage[],action:'write'|'remove'|'r
 }
 
 export function clearSaved(){
-  void enqueue(async()=>{
+  return enqueue(async()=>{
     if(db&&!memory){
       const tx=db.transaction(['chats','messages'],'readwrite')
       const table=tx.objectStore('chats')

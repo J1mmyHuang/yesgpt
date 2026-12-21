@@ -80,6 +80,16 @@ async function test(){
    assert.equal(await p.getByText('temp-private',{exact:true}).count(),0)
    await c.close()
   }
+  console.log('Blocked first script and reload')
+  const offline=await browser.newContext({locale:'zh-CN'})
+  const slow=await offline.newPage()
+  await slow.route('**/assets/*.js',r=>r.abort())
+  await slow.goto(url)
+  await slow.waitForSelector('#boot-retry',{timeout:12000})
+  await slow.unroute('**/assets/*.js')
+  await slow.click('#boot-retry')
+  await slow.waitForSelector('.composer')
+  await offline.close()
   console.log('Legacy migration, drafts, export, clear, search')
   const legacy=await browser.newContext({locale:'en-US',reducedMotion:'reduce'})
   const l=await open(legacy,()=>{

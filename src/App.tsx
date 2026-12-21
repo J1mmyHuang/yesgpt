@@ -320,7 +320,7 @@ export default function App(){
     run.current?.abort.abort()
     run.current=undefined
     setLive(undefined)
-    clearSaved()
+    void clearSaved().then(()=>setNotice(getSnapshot().memory?(zh?'存储不可用，请检查浏览器中保留的记录':'Storage unavailable. Check saved site data.'):(zh?'已清空聊天':'Chats cleared')))
     setUndo(undefined)
     try { localStorage.removeItem('yesgpt-chats') } catch { /* blocked */ }
     setDrafts({})
@@ -329,7 +329,7 @@ export default function App(){
     setFallback(fresh(model))
     select(blank.id)
     setQuery('')
-    setNotice(zh?'已清空本页和已保存的聊天':'Current and saved chats cleared')
+
   }
   async function copy(m:ChatMessage){
     const value=(m.model?modelName(m.model)+'\n\n':'')+m.content

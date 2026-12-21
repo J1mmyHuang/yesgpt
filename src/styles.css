@@ -628,9 +628,16 @@ svg { stroke-linecap:round; stroke-linejoin:round; }
 .family-list .models-back,.classic-list .models-back { color:var(--muted); font-size:13px; }
 .family-list .legacy-trigger { margin-top:9px; position:relative; }
 .legacy-trigger::before { content:""; position:absolute; inset:-5px 6px auto; height:1px; background:var(--line); }
-.classic-list { position:absolute; top:0; left:100%; width:260px; animation:menu-in .14s ease-out; }
-#models[data-side=left] .classic-list { left:auto; right:100%; }
-#models[data-side=stack] .classic-list { position:relative; left:auto; width:100%; }
+.classic-list {
+  position:absolute; top:0; left:100%; width:var(--legacy-width,260px);
+  transform-origin:left center; animation:legacy-open .16s ease-out;
+}
+@keyframes legacy-open { from { opacity:0; transform:translateX(-6px) scale(.97); } }
+@keyframes legacy-slide { from { opacity:0; transform:translateX(18%); } }
+#models[data-side=stack] .families { overflow:clip; border-radius:18px; }
+#models[data-side=stack] .classic-list {
+  position:relative; left:auto; width:100%; animation:legacy-slide .2s ease-out;
+}
 #models[data-side=stack] .family-list:has(+ .classic-list) { display:none; }
 @media(pointer:coarse) {
   .family-list button,.classic-list .models-back { min-height:44px; }

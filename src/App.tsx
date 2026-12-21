@@ -257,7 +257,7 @@ export default function App(){
         if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}
         if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}
       }
-      if(e.key!=='Escape'||panel||e.isComposing||e.keyCode===229)return
+      if(e.key!=='Escape'||e.shiftKey||panel||e.isComposing||e.keyCode===229)return
       if(menu){setMenu(false);modelBtn.current?.focus()}
       else if(small&&sidebar)toggleSide(false)
     }
@@ -482,7 +482,7 @@ export default function App(){
   }
   function option(item:typeof MODELS[number]){
     return <button type="button" key={item.id} className={'model-option'+(model===item.id?' active':'')} aria-pressed={model===item.id}
-      onClick={()=>{setModel(item.id);setMenu(false);modelBtn.current?.focus();if(live)setNotice(zh?'新模式下条生效':'Applies to your next message')}}>
+      onClick={()=>{setModel(item.id);setMenu(false);if(document.activeElement!==input.current)modelBtn.current?.focus();if(live)setNotice(zh?'新模式下条生效':'Applies to your next message')}}>
       <strong>{item.name} {model===item.id?'✓':''}</strong><em>{item.blurb[lang]}</em>
     </button>
   }

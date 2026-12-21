@@ -257,7 +257,7 @@ export default function App(){
         if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}
         if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}
       }
-      if(e.key!=='Escape'||panel||e.isComposing||e.keyCode===229)return
+      if(e.key!=='Escape'||e.shiftKey||panel||e.isComposing||e.keyCode===229)return
       if(menu){setMenu(false);modelBtn.current?.focus()}
       else if(small&&sidebar)toggleSide(false)
     }

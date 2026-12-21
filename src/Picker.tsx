@@ -38,17 +38,23 @@ export function Picker({anchor,slash,label,children}:{
       // Fast and the model name resize the button toward the left. Anchor
       // the slider to its stable right edge so the marks stay under the pointer.
       const left=slash?edge.left:phone?(innerWidth-el.offsetWidth)/2:edge.right-el.offsetWidth
-      const x=Math.max(10,Math.min(left,innerWidth-el.offsetWidth-10))
-      el.style.left=x+'px'
+      const rightLimit=innerWidth-el.offsetWidth-10
+      // Reserve the right column before hovering so the trigger stays put.
+      const sidePanel=!slash&&!phone&&el.querySelector('.families')
+      const reserve=sidePanel?Math.min(260,Math.max(220,rightLimit-left)):0
+      el.style.left=Math.max(10,Math.min(left,rightLimit-reserve))+'px'
       if(!slash){
-        const space=innerWidth-x-el.offsetWidth
-        el.dataset.side=phone?'stack':space>=270?'right':x>=270?'left':'stack'
+        el.dataset.side=phone?'stack':'right'
+        if(reserve)el.style.setProperty('--legacy-width',reserve+'px')
       }
       const top=above?edge.top-el.offsetHeight-8:edge.bottom+8
       el.style.top=Math.max(y+6,Math.min(top,bottom-el.offsetHeight-6))+'px'
     }
     el.showPopover?.()
     position()
+    // In a short viewport both views can be capped at the same height.
+    const view=new MutationObserver(position)
+    if(!slash)view.observe(el,{childList:true})
     const observer=new ResizeObserver(position)
     observer.observe(el)
     observer.observe(form)
@@ -62,6 +68,7 @@ export function Picker({anchor,slash,label,children}:{
     viewport?.addEventListener('scroll',position)
     return ()=>{
       observer.disconnect()
+      view.disconnect()
       window.removeEventListener('resize',position)
       window.removeEventListener('scroll',position,true)
       viewport?.removeEventListener('resize',position)

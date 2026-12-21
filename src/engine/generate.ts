@@ -53,11 +53,11 @@ export function generateReply(input: GenerateInput): GenerateResult {
   const opener = pick(OPENERS[lang], seed, 2)
   const extra = intent === 'default' && input.turn > 1 ? escalation : ''
   let reply = starter
-    ? [starter[lang][1], flipped ? callback : ''].filter(Boolean).join('\\n\\n')
-    : [opener, body, extra].filter(Boolean).join('\\n\\n')
+    ? [starter[lang][1], flipped ? callback : ''].filter(Boolean).join('\n\n')
+    : [opener, body, extra].filter(Boolean).join('\n\n')
 
   if (input.lastReply === reply) {
-    reply = [reply, pick(PRAISE[lang], seed + 9, 1)].join('\\n\\n')
+    reply = [reply, pick(PRAISE[lang], seed + 9, 1)].join('\n\n')
   }
 
   return {

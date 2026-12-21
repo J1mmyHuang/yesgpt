@@ -91,6 +91,8 @@ test('the opposite opinion gets agreement and a callback in either language', ()
       assert.equal(generateReply({ ...input, previousPrompt: prompt }).reply, line)
       const result = generateReply({ ...input, previousPrompt })
       assert.ok(result.reply.startsWith(line))
+      assert.match(result.reply, /\n\n/)
+      assert.doesNotMatch(result.reply, /\\n/)
       assert.match(result.reply, /反过来|the opposite/)
       assert.notEqual(generateReply({ ...input, previousPrompt, lastReply: result.reply, regen: 1 }).reply, result.reply)
     }

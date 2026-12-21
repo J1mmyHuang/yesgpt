@@ -372,6 +372,26 @@ async function test(){
   await keys.waitForSelector('.end-temp',{state:'detached'})
   await shortcuts.close()
 
+  const edits=await browser.newContext({reducedMotion:'reduce'})
+  const editPage=await open(edits)
+  const editor=editPage.locator('.composer textarea')
+  await editor.fill('/temp')
+  await editPage.waitForSelector('#commands')
+  await editor.press('Escape')
+  await editor.press('Enter')
+  await editPage.waitForSelector('.assistant:not(.live)')
+  await editPage.locator('.prompt-tools button:last-child').click()
+  await editor.press('End')
+  await editor.pressSequentially(' example')
+  await editPage.waitForFunction(()=>sessionStorage.getItem('yesgpt-drafts-v2')?.includes('/temp example'))
+  await editPage.reload()
+  await editPage.waitForFunction(()=>document.querySelector('.composer textarea')?.value==='/temp example')
+  await editor.press('Enter')
+  await editPage.locator('.user-text').nth(1).waitFor()
+  assert.equal(await editPage.locator('.user-text').last().innerText(),'/temp example')
+  assert.equal(await editPage.locator('.end-temp').count(),0)
+  await edits.close()
+
   console.log('Browser language order, manual override and reduced motion')
   for(const [preferences,expected] of [
     [['fr-FR'],'en'],[['en-US','zh-CN'],'en'],[['zh-Hant-TW','en'],'zh-CN'],

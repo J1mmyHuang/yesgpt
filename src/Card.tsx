@@ -1,3 +1,4 @@
+import { drawMark } from './Mark'
 import { useLayoutEffect, useRef } from 'react'
 import type { ChatMessage } from './types'
 
@@ -29,7 +30,8 @@ export function Card({items,zh}:{items:ChatMessage[],zh:boolean}){
     ctx.fillRect(0,0,960,canvas.height)
     ctx.fillStyle='#141414'
     ctx.font='bold 44px system-ui'
-    ctx.fillText('YesGPT',72,88)
+    drawMark(ctx,98,72,57)
+    ctx.fillText('YesGPT',142,88)
     ctx.font='24px system-ui'
     ctx.fillText('yesgpt.j1m.my',700,85)
     let y=174

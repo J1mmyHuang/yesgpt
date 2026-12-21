@@ -1,4 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { flushSync } from 'react-dom'
+import { Mark } from './Mark'
 import type { ReactNode } from 'react'
 import { generateReply, thumbsDownMessage } from './engine/generate'
 import { counterFor, support } from './engine/context'
@@ -68,6 +70,10 @@ export default function App(){
   const [undo,setUndo]=useState<(Chat & {draft?:Draft})>()
   const [fallback,setFallback]=useState(()=>fresh(loadModel()))
   const [blanks,setBlanks]=useState<Chat[]>(()=>Object.entries(readDrafts()).filter(([,d])=>d?.text).map(([id])=>({...fresh(loadModel()),id})))
+  // Temporary content has no entry in the normal chat or draft collections.
+  const [temporary,setTemporary]=useState<Chat>()
+  const [privateDraft,setPrivateDraft]=useState<Draft>(emptyDraft)
+  const privateId=useRef<string | undefined>(undefined)
   const [selected,setSelected]=useState('')
   const [drafts,setDrafts]=useState(readDrafts)
   const [live,setLive]=useState<Run>()
@@ -83,22 +89,27 @@ export default function App(){
   const follow=useRef(true)
   const moved=useRef<number | undefined>(undefined)
   const turnCount=useRef(0)
-  const saved=chats.filter(c=>c.messages.length)
+  const saved=chats.filter(c=>!c.temporary&&c.messages.length)
   const local=blanks.filter(c=>!chats.some(x=>x.id===c.id))
   const list=[...saved,...local.filter(c=>c.messages.length||drafts[c.id]?.text)].sort((a,b)=>b.updatedAt-a.updatedAt)
-  const active=[...chats,...local,fallback].find(c=>c.id===selected)??list[0]??blanks[0]??fallback
+  const regular=[...saved,...local,fallback].find(c=>c.id===selected)??list[0]??blanks[0]??fallback
+  const active=temporary??regular
   const id=active.id
-  useEffect(()=>{if(ready && selected && selected!==id)setSelected(id)},[ready,selected,id])
+  useEffect(()=>{if(ready && selected && selected!==regular.id)setSelected(regular.id)},[ready,selected,regular.id])
   const current=live?.chat.id===id?live:undefined
   const messages=active.messages
   const home=!messages.length&&!current
   const latest=messages.at(-1)
-  const draft=drafts[id]??emptyDraft
+  const draft=temporary?privateDraft:(drafts[id]??emptyDraft)
   const counter=latest?.role==='assistant'&&!latest.stopped&&!latest.sensitive&&!current&&!draft.text
     ?counterFor(messages.at(-2)?.content??''):undefined
   const visible=list.filter(c=>!query.trim()||[c.title,...c.messages.map(m=>m.content)].some(t=>t.toLowerCase().includes(query.trim().toLowerCase())))
-  const title=(chat:Chat)=>chat.temporary?(zh?'临时聊天':'Temporary chat'):chat.title||(zh?'草稿':'Draft')
+  const title=(chat:Chat)=>chat.title||(zh?'草稿':'Draft')
   function setDraft(text:string,start=text.length,end=start){
+    if(active.temporary){
+      if(privateId.current===id)setPrivateDraft({text,start,end})
+      return
+    }
     setDrafts(d=>({...d,[id]:{text,start,end}}))
   }
   function toggleSide(on:boolean){
@@ -106,7 +117,32 @@ export default function App(){
     if(!small)save('sidebar',on?'1':'0')
     if(small)requestAnimationFrame(()=>{(on?closeSide:openSide).current?.focus()})
   }
+  function endTemporary(){
+    if(!privateId.current)return
+    privateId.current=undefined
+    if(run.current?.chat.temporary){
+      run.current.abort.abort()
+      run.current=undefined
+      setLive(undefined)
+    }
+    setTemporary(undefined)
+    setPrivateDraft(emptyDraft)
+    setAnnounce('')
+    setNotice('')
+    setPanel(undefined)
+    setShare([])
+    setCopyText('')
+    setQuery('')
+    moved.current=undefined
+  }
+  useEffect(()=>{
+    // Clear before the browser snapshots this page for back/forward navigation.
+    const leave=()=>{if(privateId.current)flushSync(endTemporary)}
+    window.addEventListener('pagehide',leave)
+    return ()=>window.removeEventListener('pagehide',leave)
+  },[])
   function select(next:string){
+    endTemporary()
     setSelected(next)
     if(small)setSidebar(false)
     setPanel(undefined)
@@ -114,23 +150,34 @@ export default function App(){
     requestAnimationFrame(()=>{if(!small)input.current?.focus()})
   }
   function newChat(temp=false){
+    endTemporary()
     const next=fresh(model,temp)
-    setBlanks(prev=>[next,...(drafts[fallback.id]?.text&&!prev.some(c=>c.id===fallback.id)?[fallback]:[]),...prev.filter(c=>c.temporary?c.messages.length||drafts[c.id]?.text:!!drafts[c.id]?.text)])
     setQuery('')
+    if(temp){
+      privateId.current=next.id
+      setPrivateDraft(emptyDraft)
+      setTemporary(next)
+      setMenu(false)
+      setPanel(undefined)
+      if(small)setSidebar(false)
+      else requestAnimationFrame(()=>input.current?.focus())
+      return
+    }
+    setBlanks(prev=>[next,...(drafts[fallback.id]?.text&&!prev.some(c=>c.id===fallback.id)?[fallback]:[]),...prev.filter(c=>!!drafts[c.id]?.text)])
     select(next.id)
   }
   useEffect(()=>{
     if(ready&&initial.current){
       initial.current=false
-      setSelected(id)
+      setSelected(regular.id)
       setBlanks(prev=>prev.filter(b=>!chats.some(c=>c.id===b.id)))
     }
-  },[ready,id])
+  },[ready,regular.id])
   useEffect(()=>{
     if(!ready)return
-    const storable=Object.entries(drafts).filter(([k,v])=>v?.text&&!blanks.some(c=>c.id===k&&c.temporary))
+    const storable=Object.entries(drafts).filter(([,v])=>v?.text)
     try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(storable)))}catch{ /* current tab keeps drafts in memory */ }
-  },[drafts,blanks,ready])
+  },[drafts,ready])
   useEffect(()=>{
     document.documentElement.lang=zh?'zh-CN':'en'
     document.documentElement.dataset.theme=theme
@@ -219,7 +266,7 @@ export default function App(){
   },[chats,blanks,fallback.id])
   function write(chat:Chat,delta:ChatMessage[]){
     if(chat.temporary){
-      setBlanks(prev=>prev.map(c=>c.id===chat.id?chat:c))
+      if(privateId.current===chat.id)setTemporary(chat)
     }else{
       void persist(chat,delta)?.then(()=>{
         setBlanks(prev=>prev.filter(c=>c.id!==chat.id))
@@ -290,6 +337,7 @@ export default function App(){
     finish(job,false,result.joke)
   }
   function remove(chat:Chat){
+    if(chat.temporary)return
     if(run.current?.chat.id===chat.id){
       run.current.abort.abort()
       run.current=undefined
@@ -310,7 +358,7 @@ export default function App(){
     if(!undo)return
     const {draft:previousDraft,...restored}=undo
     if(previousDraft)setDrafts(d=>({...d,[undo.id]:previousDraft}))
-    if(undo.temporary||!undo.messages.length)setBlanks(prev=>[restored,...prev])
+    if(!undo.messages.length)setBlanks(prev=>[restored,...prev])
     else {setBlanks(prev=>[restored,...prev]);void persist(restored,[],'restore')?.then(()=>setBlanks(prev=>prev.filter(c=>c.id!==restored.id)))}
     select(undo.id)
     setQuery('')
@@ -332,9 +380,10 @@ export default function App(){
 
   }
   async function copy(m:ChatMessage){
+    const source=privateId.current
     const value=(m.model?modelName(m.model)+'\n\n':'')+m.content
-    try{await navigator.clipboard.writeText(value);setNotice(zh?'已复制':'Copied')}
-    catch{setCopyText(value);setPanel('copy')}
+    try{await navigator.clipboard.writeText(value);if(source===privateId.current)setNotice(zh?'已复制':'Copied')}
+    catch{if(source===privateId.current){setCopyText(value);setPanel('copy')}}
   }
   const close=()=>{setPanel(undefined);setShare([]);setCopyText('');setChosen(undefined)}
   const names={
@@ -354,21 +403,21 @@ export default function App(){
   const hideSide=small&&sidebar
   const items=messages.filter(m=>!current||m.id!==current.old?.id)
   if(current&&!items.some(m=>m.id===current.user.id))items.push(current.user)
-  const info=memory?(zh?'无法保存 · 仅本页可用，请及时导出':'Memory only · Export before closing'):
+  const info=temporary?(zh?'仅在本次对话中可见 · 切换或刷新即清除':'Only here · Cleared on switch or reload'):
+    memory?(zh?'无法保存 · 仅本页可用，请及时导出':'Memory only · Export before closing'):
     warning?(zh?'部分旧记录无法读取，原件已保留':'Some older data could not be read. Original retained.'):
-    active.temporary?(zh?'临时聊天 · 关闭页面后消失':'Temporary · Gone on reload'):
     (zh?'戏仿聊天 · 历史保存在此浏览器':'Parody · Chats stay in this browser')
   return <div className={'app'+(sidebar?' sidebar-open':'')}>
     <aside className="sidebar" inert={!sidebar} aria-label={zh?'聊天历史':'Chat history'}>
       <div className="sidebar-top">
         <button className="brand" aria-label={names.about} onClick={()=>setPanel('about')}>
-          <svg viewBox="0 0 32 32" width="27" height="27" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a13 13 0 1 0 21 3M10 14l6 6L28 5"/></svg>
+          <Mark size={31}/>
         </button>
         <button ref={closeSide} className="icon-btn" onClick={()=>toggleSide(false)} aria-label={zh?'收起侧栏':'Close sidebar'}><PanelIcon/></button>
       </div>
       <div className="nav">
         <button className="new-chat" onClick={()=>newChat()}><EditIcon/>{labelNew}</button>
-        <button className="new-chat temp" onClick={()=>newChat(true)}><span className="dotted"/>{zh?'临时聊天':'Temporary chat'}</button>
+        <button className="new-chat temp" aria-pressed={!!temporary} onClick={()=>temporary?select(regular.id):newChat(true)}><span className="dotted"/>{temporary?(zh?'结束临时聊天':'End temporary chat'):(zh?'临时聊天':'Temporary chat')}</button>
       </div>
       <label className="search">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
@@ -388,7 +437,7 @@ export default function App(){
       </div>
     </aside>
     {hideSide&&<button className="scrim" tabIndex={-1} onClick={()=>toggleSide(false)} aria-label={zh?'关闭侧栏':'Dismiss sidebar'}/>}
-    <main className={'main'+(home?' home':'')} inert={hideSide}>
+    <main className={'main'+(home?' home':'')+(temporary?' temporary':'')} inert={hideSide}>
       <header className="topbar">
         <div className="topbar-left">
           {!sidebar&&<button className="icon-btn" ref={openSide} aria-label={zh?'展开侧栏':'Open sidebar'} onClick={()=>toggleSide(true)}><PanelIcon/></button>}
@@ -404,7 +453,8 @@ export default function App(){
           </div>
         </div>
         <div className="bar-actions">
-          <button className="icon-btn" onClick={()=>newChat()} aria-label={labelNew}><EditIcon/></button>
+          {temporary&&<button className="end-temp" aria-label={zh?'结束临时聊天':'End temporary chat'} onClick={()=>select(regular.id)}><span className="dotted"/>{zh?'结束':'End'}</button>}
+          {!temporary&&<button className="icon-btn" onClick={()=>newChat()} aria-label={labelNew}><EditIcon/></button>}
           <button className="icon-btn" onClick={()=>setTheme(theme==='dark'?'light':'dark')} aria-label={zh?'切换明暗主题':'Toggle theme'}>{theme==='dark'?<SunIcon/>:<MoonIcon/>}</button>
         </div>
       </header>
@@ -432,7 +482,7 @@ export default function App(){
                     <button aria-label={zh?'喜欢':'Like'} onClick={()=>setNotice(zh?'这条好评我也同意。':'I agree with this rating.')}><UpIcon/></button>
                     <button aria-label={zh?'不喜欢':'Dislike'} onClick={()=>setNotice(thumbsDownMessage(lang))}><DownIcon/></button>
                     {last&&items[i-1]?.role==='user'&&<button disabled={isBusy} aria-label={zh?'重新生成':'Regenerate'} onClick={()=>send(items[i-1].content,true)}><RegenIcon/></button>}
-                    {!m.stopped&&card.length>=2&&!card.some(x=>x.sensitive||x.stopped)&&<button className="share" aria-label={names.card} onClick={()=>{setShare(card);setPanel('card')}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 15V3m-5 5 5-5 5 5M5 12H3v8h18v-8h-2"/></svg></button>}
+                    {!temporary&&!m.stopped&&card.length>=2&&!card.some(x=>x.sensitive||x.stopped)&&<button className="share" aria-label={names.card} onClick={()=>{setShare(card);setPanel('card')}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 15V3m-5 5 5-5 5 5M5 12H3v8h18v-8h-2"/></svg></button>}
                   </>}
                   {m.model&&<small>{modelName(m.model).replace('YesGPT','').trim()}</small>}
                 </div>}
@@ -447,12 +497,13 @@ export default function App(){
       </div>
       <footer className="composer-wrap">
         {away&&!home&&<button className="jump" onClick={bottom} aria-label={zh?'回到底部':'Jump to bottom'}>↓</button>}
+        {home&&<div className="home-mark"><Mark size={46}/></div>}
         {home&&<h1>{active.temporary?(zh?'临时聊天':'Temporary chat'):(zh?'今天想让我赞同什么？':'What can I agree with today?')}</h1>}
         {counter&&!isBusy&&<div className="counter"><button className="chip" onClick={()=>send(counter)}>{zh?'改口试试':'Change your mind'} ↻ {counter}</button></div>}
         {live&&!current&&<button className="background-job ghost" onClick={()=>select(live.chat.id)}>{zh?'另一条聊天正在生成，点击返回':'Generating in another chat · Return'}</button>}
         <form className="composer" onSubmit={e=>{e.preventDefault();void send(draft.text)}}>
           <button type="button" className="icon-btn ideas" aria-label={names.ideas} disabled={!!draft.text} onClick={()=>setPanel('ideas')}><PlusIcon/></button>
-          <textarea ref={input} rows={1} aria-label={zh?'发送消息':'Message YesGPT'} placeholder={zh?'有问题，尽管问':'Ask anything'}
+          <textarea key={temporary?.id??'regular'} autoComplete="off" ref={input} rows={1} aria-label={zh?'发送消息':'Message YesGPT'} placeholder={zh?'有问题，尽管问':'Ask anything'}
             value={draft.text} onChange={e=>setDraft(e.target.value,e.target.selectionStart,e.target.selectionEnd)}
             onSelect={e=>{const t=e.currentTarget;if(t.value===draft.text&&(t.selectionStart!==draft.start||t.selectionEnd!==draft.end))setDraft(t.value,t.selectionStart,t.selectionEnd)}}
             onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();void send(draft.text)}}}/>
@@ -476,7 +527,7 @@ export default function App(){
       {panel==='copy'&&<textarea readOnly rows={8} value={copyText} onFocus={e=>e.target.select()} aria-label={names.copy}/>}
       {panel==='card'&&<Card items={share} zh={zh}/>}
       {panel==='about'&&<>
-        <p>{zh?'YesGPT 是一款戏仿聊天网页。回复由本地规则生成。聊天保存在当前浏览器，临时聊天在刷新或关闭后消失。':'YesGPT is a parody. Replies use local rules. Chats stay in this browser. Temporary chats disappear on reload or close.'}</p>
+        <p>{zh?'YesGPT 是一款戏仿聊天网页。回复由本地规则生成。聊天保存在当前浏览器，临时聊天和草稿只留在本次对话中，结束、切换聊天、刷新或离开网页都会清除。':'YesGPT is a parody. Replies use local rules. Chats stay in this browser. Temporary messages and drafts disappear when you end the chat, switch conversations, reload or leave the page.'}</p>
         {warning&&<p>{zh?'部分旧数据无法读取。清空前请备份原始数据。':'Some old data could not be read. Back up the original before clearing.'}</p>}
         <button className="row" onClick={()=>{const next=zh?'en':'zh';save('lang',next);setLang(next)}}>{zh?'语言 · English':'Language · 简体中文'}</button>
         <button className="row" onClick={()=>setPanel('export')}>{names.export}</button>

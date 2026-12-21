@@ -20,10 +20,10 @@ All six are fictional. Replies are assembled locally from rules and written mate
 ## Privacy / 隐私
 
 - Regular chats use IndexedDB. Tabs on the same origin synchronize saved messages. Preferences use localStorage. Drafts use sessionStorage.
-- Temporary chats stay in memory and disappear on reload. Storage errors can also switch chat history to memory. Export important chats before leaving.
+- Temporary chats and their drafts stay outside the history, search and JSON export. Ending a temporary chat, switching conversations or leaving the page discards its contents. Storage errors can also switch chat history to memory. Export important chats before leaving.
 - Settings include a JSON export and a clear action. The image button previews up to two turns before a local PNG download. Check for private information before sharing.
 
-普通聊天存入当前浏览器的 IndexedDB，同源页面同步已保存的消息。偏好写入 localStorage，普通草稿按会话使用 sessionStorage。临时聊天只留在内存中，刷新即消失。若出现存储故障提示，请在关闭前导出重要内容。可在设置中导出 JSON 或清空记录。图片按钮可在本地预览并保存最多两轮对话，请在分享前检查隐私。
+普通聊天存入当前浏览器的 IndexedDB，同源页面同步已保存的消息。偏好写入 localStorage，普通草稿按会话使用 sessionStorage。临时聊天与草稿只留在当前对话中，结束、切换聊天或离开网页即清除。历史列表、搜索和 JSON 导出只包含普通聊天。若出现存储故障提示，请在关闭前导出重要内容。可在设置中导出 JSON 或清空记录。图片按钮可在本地预览并保存最多两轮对话，请在分享前检查隐私。
 
 ## Inspiration / 灵感
 

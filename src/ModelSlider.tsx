@@ -8,7 +8,7 @@ const levels=[
   {en:'Low',zh:'低',model:null},
   {en:'Medium',zh:'中',model:null},
   {en:'High',zh:'高',model:'yes-high'},
-  {en:'xHigh',zh:'超高',model:null},
+  {en:'xHigh',zh:'极高',model:null},
   {en:'Max',zh:'最高',model:null},
   {en:'Pro',zh:'Pro',model:'yes-pro'},
 ] as const
@@ -226,10 +226,10 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,lastAstra,childr
             }}>{burst}</div>}
           </div>
         </div>
-        <div className="effort-marks" ref={rail}>{levels.map((l,i)=><i key={l.en} className={hover===i?'pointed':undefined} style={{left:i/last*100+'%'}}/>)}</div>
+        <div className="effort-marks" ref={rail}>{levels.map((l,i)=><i key={l.en} className={(hover===i?'pointed ':'')+(i<position?'filled':'')} style={{left:i/last*100+'%'}}/>)}</div>
       </div>
       <input type="range" min={0} max={stops.length-1} step={1} value={nativeIndex}
-        aria-label={zh?'模型与推理强度':'Model and effort'} aria-valuetext={label} aria-describedby={pro?'pro-note':undefined}
+        aria-label={zh?'推理强度，使用左右方向键调整':'Effort, adjust with the left and right arrows'} aria-valuetext={label} aria-describedby={pro?'pro-note':undefined}
         onPointerDown={e=>{
           if(!e.isPrimary||e.button!==0)return
           e.preventDefault()

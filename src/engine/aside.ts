@@ -59,7 +59,7 @@ export function aside(input: GenerateInput, lang: Lang, seed: number) {
   else return
 
   const variants=lines[lang][kind]
-  const start=input.regen || (input.model==='yes-pro'?variants.length-1:input.model==='yes-thinking'?1:0)
+  const start=input.regen || (input.model==='yes-pro'?variants.length-1:input.model==='yes-high'?1:0)
   for(let i=0;i<variants.length;i++){
     const n=(start+i)%variants.length
     const joke='aside-'+kind+'-'+n

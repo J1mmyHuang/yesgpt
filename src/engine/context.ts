@@ -135,7 +135,7 @@ export function contextualReply(input: GenerateInput, lang: Lang, seed: number) 
   }
   if(pos) {
     if(pos.key==='monday' && pos.side===0) {
-      if(input.model==='yes-thinking') return zh?'反方担心周一放假会影响工作。我看了下反方的请假单，他也选了周一。':'The opposition applied for Monday off too.'
+      if(input.model==='yes-high') return zh?'反方担心周一放假会影响工作。我看了下反方的请假单，他也选了周一。':'The opposition applied for Monday off too.'
       if(input.model==='yes-pro') return zh?'全票通过。首场落实会议定在周一，因全员休假取消。':'Motion carried. Monday’s planning meeting was cancelled for the holiday.'
     }
     if (zh) return pos.line

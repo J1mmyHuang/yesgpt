@@ -9,13 +9,17 @@ A bilingual parody chat that keeps taking your side, even when you change it. Tr
 ## Modes / 模式
 
 - **Instant** answers with a quick punchline. 一句接梗。
-- **Thinking** tries to argue the other side. 反方也站你这边。
+- **High** considers the counterargument. 反方也站你这边。
 - **Pro** convenes a panel. 交给专家组表决。
 - **Classic modes / 经典模式** include 5.4, o3 and mini.
 
-Use the controls in the composer to pick a model and toggle **Fast**. Thinking waits 4–6 seconds and Pro waits 8–12 seconds. Fast shortens these to 1 and 2 seconds. Skip starts the reply early. Reduced motion skips the simulated wait and typing.
+Slide between **Instant**, **High** and **Pro**. Medium, xHigh and Max show a quip and snap to the closest model. Use the lightning bolt for **Fast**, the center label for classic modes and the reset arrow for Instant at standard speed.
 
-在输入框内选择模型，点击闪电切换 **Fast**。Thinking 模拟思考 4–6 秒，Pro 为 8–12 秒。开启 Fast 后分别缩短至 1 秒和 2 秒。点「跳过」可直接开始回复。系统开启减少动态效果时，直接显示完整回复。
+拖动滑块切换 **Instant、High 和 Pro**。Medium、xHigh 和 Max 会弹出一句玩笑，滑回最近的可用档位。左上角闪电切换 **Fast**，点中间的模型名可选经典模式，右上角重置为标准速度的 Instant。
+
+High waits 4–6 seconds and Pro waits 8–12 seconds. Fast shortens these to 1 and 2 seconds. Reduced motion skips the simulated wait and typing.
+
+High 模拟思考 4–6 秒，Pro 为 8–12 秒。开启 Fast 后分别缩短至 1 秒和 2 秒。系统开启减少动态效果时，直接显示完整回复。
 
 ### Keyboard / 键盘命令
 
@@ -23,14 +27,14 @@ Type `/` to browse. Use ↑ ↓ to select, Tab to complete, Enter to run or Esc 
 
 输入 `/` 查看列表，↑ ↓ 选择，Tab 补全，Enter 执行，Esc 收起。试试 `/pro /fast 你确定吗？`。
 
-- `/instant`, `/thinking`, `/pro`, `/5.4`, `/o3`, `/mini` — choose a model · 选择模型
+- `/instant`, `/high`, `/pro`, `/5.4`, `/o3`, `/mini` — choose a model · 选择模型
 - `/fast`, `/standard` — set reply speed · 切换回复速度
 - `/skip`, `/stop` — skip the wait or stop generation · 跳过思考或停止回复
 - `/new`, `/temp` — start a regular or temporary chat · 新建普通或临时聊天
 
 Text after `/temp` opens as a temporary draft. `/temp` 后面的文字会带入临时聊天作为草稿。
 
-All six are fictional. Replies are assembled locally from rules and written material. Sensitive language can trigger a supportive response. Detection is limited and this app is for entertainment.
+All six modes are fictional. Replies are assembled locally from rules and written material. Sensitive language can trigger a supportive response. Detection is limited and this app is for entertainment.
 
 六种模式均为虚构。浏览器在本地根据规则和文案生成回复。部分敏感表达会触发关怀回应。规则识别有局限，网页仅供娱乐。
 

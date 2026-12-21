@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
+import { Bolt, ModelSlider } from './ModelSlider'
 import { Picker } from './Picker'
 import { LiveThought } from './LiveThought'
 import { suggestions, parseCommand } from './commands'
@@ -7,7 +8,7 @@ import { Mark } from './Mark'
 import type { ReactNode } from 'react'
 import { generateReply, thumbsDownMessage } from './engine/generate'
 import { counterFor, support } from './engine/context'
-import { MODELS, STARTERS } from './engine/library'
+import { MODELS, STARTERS, findModel } from './engine/library'
 import { Markdown } from './markdown'
 import { Card } from './Card'
 import { getSnapshot, subscribe, persist, clearSaved, loadModel, loadTheme, pref, save, uid } from './storage'
@@ -15,7 +16,7 @@ import type { Chat, ChatMessage, ModelId, Lang } from './types'
 
 const narrow=()=>window.innerWidth<1024
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
-const modelName=(id:ModelId)=>MODELS.find(m=>m.id===id)?.name??'YesGPT'
+const modelName=(id:ModelId)=>findModel(id)?.name??'YesGPT'
 const fresh=(model:ModelId,temporary=false):Chat=>({
   id:uid(),title:'',createdAt:Date.now(),updatedAt:Date.now(),model,messages:[],temporary
 })
@@ -120,9 +121,15 @@ export default function App(){
     setDrafts(d=>({...d,[id]:{text,start,end}}))
   }
   function toggleSide(on:boolean){
-    setSidebar(on)
-    if(!small)save('sidebar',on?'1':'0')
-    if(small)requestAnimationFrame(()=>{(on?closeSide:openSide).current?.focus()})
+    if(!small){
+      setSidebar(on)
+      save('sidebar',on?'1':'0')
+      return
+    }
+    // Focus the newly mounted toggle before the next input event.
+    flushSync(()=>setSidebar(on))
+    const target=on?closeSide:openSide
+    target.current?.focus({preventScroll:true})
   }
   function endTemporary(){
     if(!privateId.current)return
@@ -262,9 +269,12 @@ export default function App(){
     follow.current=true
     setAway(false)
   }
+  // The live turn already includes its prompt. Saving the prompt can refresh
+  // the history before the browser delivers a user's pending scroll event.
+  const visibleTurn=current??messages
   useLayoutEffect(()=>{
     if(follow.current)bottom()
-  },[messages,current,id,ready])
+  },[visibleTurn,id,ready])
   useEffect(()=>{
     if(!run.current)return
     const job=run.current
@@ -308,7 +318,7 @@ export default function App(){
     const safe=!!support(prompt,lang)
     const user:ChatMessage=retry?{...base.at(-1)!}:{role:'user',id:uid(),createdAt:Date.now(),content:prompt,sensitive:safe}
     if(user?.role!=='user')return
-    const chosenModel=old?.model??selectedModel
+    const chosenModel=findModel(old?.model)?.id??selectedModel
     const history=(retry?base.slice(0,-1):base).filter(m=>m.role==='user').map(m=>m.content)
     const result=generateReply({prompt,model:chosenModel,turn:history.length+1,previousPrompt:history.at(-1),
       history,lastReply:old?.content??latest?.content,locale:lang,
@@ -447,11 +457,13 @@ export default function App(){
     return ()=>document.removeEventListener('keydown',focusSlash)
   })
   function changeText(value:string,start=value.length,end=start){
+    setMenu(false)
     dismiss(false)
     setHighlight(0)
     setDraft(value,start,end)
   }
   function submit(text=draft.text){
+    setMenu(false)
     const cmd=dismissed?undefined:parseCommand(text)
     if(!cmd){void send(text);return}
     if(cmd.prompt&&run.current)return
@@ -595,22 +607,17 @@ export default function App(){
               onClick={()=>submit('/'+key)}><strong>/{key}</strong><span>{zh?cn:en}</span></button>)}
           </Picker>}
           <button type="button" className="icon-btn ideas" aria-label={names.ideas} disabled={!!draft.text} onClick={()=>setPanel('ideas')}><PlusIcon/></button>
-          <div className="model-wrap" onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setMenu(false)}}>
-            <button type="button" className="model-btn" aria-label={(zh?'选择模型，':'Choose model, ')+modeLabel} aria-controls={menu?'models':undefined} ref={modelBtn} onClick={()=>setMenu(!menu)} aria-expanded={menu}>
-              <span className="model-tag">{modeLabel}</span><ChevronIcon/>
+          <div className="model-wrap" onMouseDown={e=>{if(document.activeElement===input.current&&small)e.preventDefault()}} onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setMenu(false)}}>
+            <button type="button" className="model-btn" aria-label={(zh?'选择模型，':'Choose model, ')+modeLabel+(fast?', Fast':'')} aria-controls={menu?'models':undefined} ref={modelBtn} onClick={()=>setMenu(!menu)} aria-expanded={menu}>
+              {fast&&<Bolt/>}<span className="model-tag">{modeLabel}</span><ChevronIcon/>
             </button>
             {menu&&<Picker anchor={modelBtn} label={zh?'选择模型':'Choose model'}>
-              {isBusy&&<div className="sidebar-label">{zh?'下条消息生效':'Applies next turn'}</div>}
-              {MODELS.slice(0,3).map(option)}
-              <details open={model.startsWith('yesgpt-')}><summary>{zh?'经典模式':'Classic modes'}</summary>{MODELS.slice(3).map(option)}</details>
+              <ModelSlider lang={lang} model={model} fast={fast} busy={isBusy}
+                choose={setModel} toggle={()=>setFast(v=>!v)}>
+                {MODELS.filter(m=>m.id.startsWith('yesgpt-')).map(option)}
+              </ModelSlider>
             </Picker>}
           </div>
-          <button type="button" className="fast" aria-pressed={fast} title={zh?'快速回复':'Faster replies'}
-            onClick={()=>{setFast(!fast);if(live)setNotice(zh?'下条消息生效':'Applies next turn')}}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill={fast?'currentColor':'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
-              <path d="M14 2 4 14h7l-1 8 10-12h-7z"/>
-            </svg>Fast
-          </button>
           {current?<button type="button" className="send stop" aria-label={zh?'停止':'Stop'} onClick={()=>{if(run.current)finish(run.current,true)}}><StopIcon/></button>:
           <button type="submit" className="send" aria-label={zh?'发送':'Send'} disabled={!draft.text.trim()||isBusy}><SendIcon/></button>}
         </form>

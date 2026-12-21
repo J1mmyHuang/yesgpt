@@ -183,7 +183,7 @@ export default function App(){
   }
   function toggleSide(on:boolean){
     if(!small){
-      if(!on&&document.activeElement?.closest('.sidebar'))input.current?.focus({preventScroll:true})
+      if(!on)input.current?.focus({preventScroll:true})
       setSidebar(on)
       save('sidebar',on?'1':'0')
       return
@@ -226,7 +226,7 @@ export default function App(){
     if(small)setSidebar(false)
     setPanel(undefined)
     setMenu(false)
-    requestAnimationFrame(()=>{if(!small)input.current?.focus()})
+    requestAnimationFrame(()=>{if(!small&&!document.querySelector('dialog[open]'))input.current?.focus()})
   }
   function newChat(temp=false,privateText=''){
     endTemporary()
@@ -591,7 +591,11 @@ export default function App(){
           case 'd': unavailable(mic); break
           case 'focus': input.current?.focus(); break
           case 's': toggleSide(!sidebar); break
-          case 'search': setQuery('');setPanel('search');break
+          case 'search':
+            if(!hideSide)input.current?.focus({preventScroll:true})
+            setQuery('')
+            setPanel('search')
+            break
           case 'm':
             setMenu(!menu)
             requestAnimationFrame(()=>menu?input.current?.focus():document.querySelector<HTMLInputElement>('#models input')?.focus({preventScroll:true}))

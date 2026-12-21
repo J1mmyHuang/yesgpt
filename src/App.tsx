@@ -1,698 +1,501 @@
-import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { ReactNode } from 'react'
 import { generateReply, thumbsDownMessage } from './engine/generate'
-import { detectLang } from './engine/detect'
-import { MODELS, STARTERS, oppositePrompt } from './engine/library'
+import { counterFor, support } from './engine/context'
+import { MODELS, STARTERS } from './engine/library'
 import { Markdown } from './markdown'
-import {
-  loadChats,
-  loadModel,
-  loadSidebarOpen,
-  loadSidebarPreference,
-  loadTheme,
-  saveChats,
-  saveModel,
-  saveSidebarOpen,
-  saveTheme,
-  titleFromPrompt,
-  uid,
-} from './storage'
-import type { Chat, ChatMessage, Lang, ModelId, Theme } from './types'
+import { Card } from './Card'
+import { getSnapshot, subscribe, persist, clearSaved, loadModel, loadTheme, pref, save, uid } from './storage'
+import type { Chat, ChatMessage, ModelId, Lang } from './types'
 
-type Phase = 'idle' | 'thinking' | 'streaming'
-
-function emptyChat(model: ModelId): Chat {
-  const now = Date.now()
-  return {
-    id: uid(),
-    title: 'New chat',
-    createdAt: now,
-    updatedAt: now,
-    model,
-    messages: [],
-  }
-}
-
-function uiLang(): Lang {
-  return navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
-}
-
-export default function App() {
-  const [theme, setTheme] = useState<Theme>(() => loadTheme())
-  const [model, setModel] = useState<ModelId>(() => loadModel())
-  const [sidebarOpen, setSidebarOpen] = useState(() => loadSidebarOpen())
-  const [chats, setChats] = useState<Chat[]>(() => {
-    const stored = loadChats()
-    return stored.length ? stored : [emptyChat(loadModel())]
-  })
-  const [activeId, setActiveId] = useState(() => {
-    const stored = loadChats()
-    const pool = stored.length ? stored : chats
-    return [...pool].sort((a, b) => b.updatedAt - a.updatedAt)[0]?.id ?? ''
-  })
-  const [query, setQuery] = useState('')
-  const [ideas, setIdeas] = useState(false)
-  const [draft, setDraft] = useState('')
-  const [phase, setPhase] = useState<Phase>('idle')
-  const [liveThinking, setLiveThinking] = useState('')
-  const [liveReply, setLiveReply] = useState('')
-  const [thinkOpen, setThinkOpen] = useState(true)
-  const [toast, setToast] = useState('')
-  const [modelOpen, setModelOpen] = useState(false)
-  const [aboutOpen, setAboutOpen] = useState(false)
-  const [promptLang, setPromptLang] = useState<Lang>(uiLang())
-  const abortRef = useRef(false)
-  const runIdRef = useRef(0)
-  const runChatIdRef = useRef<string | null>(null)
-  const regenRef = useRef(0)
-  const liveThinkingRef = useRef('')
-  const liveReplyRef = useRef('')
-  const scrollerRef = useRef<HTMLDivElement>(null)
-  const composerY = useRef<number | null>(null)
-  const inputRef = useRef<HTMLTextAreaElement>(null)
-  const lang = uiLang()
-  const [liveThinkSeconds, setLiveThinkSeconds] = useState(3)
-  const pendingRef = useRef<{
-    chatId: string
-    lang: Lang
-    thinking: string
-    thinkSeconds: number
-    previous?: ChatMessage
-  } | null>(null)
-
-  const active = chats.find((c) => c.id === activeId) ?? chats[0]
-  const busy = phase !== 'idle'
-  const home = !active?.messages.length && !busy
-  const zh = lang === 'zh'
-  const latest = active?.messages.at(-1)
-  const counter = !busy && !draft && latest?.role === 'assistant' && !latest.stopped
-    ? oppositePrompt(active.messages.at(-2)?.content ?? '')
-    : undefined
-
-  useEffect(() => {
-    saveTheme(theme)
-  }, [theme])
-
-  useEffect(() => {
-    saveModel(model)
-  }, [model])
-
-  useEffect(() => {
-    saveSidebarOpen(sidebarOpen)
-  }, [sidebarOpen])
-
-  useEffect(() => {
-    let narrow = window.innerWidth <= 860
-    const onResize = () => {
-      const nextNarrow = window.innerWidth <= 860
-      if (nextNarrow === narrow) return
-      narrow = nextNarrow
-      setSidebarOpen(nextNarrow ? false : loadSidebarPreference())
-    }
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-
-  useEffect(() => {
-    saveChats(chats)
-  }, [chats])
-
-  useEffect(() => {
-    const list = scrollerRef.current
-    if (list && (phase !== 'idle' || active?.messages.length)) list.scrollTop = list.scrollHeight
-  }, [active?.messages, liveReply, liveThinking, phase])
-
-  useEffect(() => {
-    if (!toast) return
-    const t = window.setTimeout(() => setToast(''), 4200)
-    return () => window.clearTimeout(t)
-  }, [toast])
-
-  useLayoutEffect(() => {
-    const field = inputRef.current
-    if (!field) return
-    const form = field.form
-    if (form && composerY.current !== null) {
-      const delta = composerY.current - form.getBoundingClientRect().top
-      composerY.current = null
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        form.animate([{ transform: 'translateY(' + delta + 'px)' }, { transform: 'translateY(0)' }],
-          { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' })
-      }
-    }
-    field.style.height = 'auto'
-    field.style.height = Math.min(field.scrollHeight, 160) + 'px'
-  }, [draft, home])
-
-  useEffect(() => {
-    const dismiss = (event: PointerEvent) => {
-      const node = event.target as Element
-      if (!node.closest('.model-wrap')) setModelOpen(false)
-      if (!node.closest('.tools')) setIdeas(false)
-    }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setModelOpen(false)
-        setAboutOpen(false)
-        setIdeas(false)
-        if (window.innerWidth <= 860) setSidebarOpen(false)
-      }
-    }
-    document.addEventListener('pointerdown', dismiss)
-    document.addEventListener('keydown', escape)
-    return () => {
-      document.removeEventListener('pointerdown', dismiss)
-      document.removeEventListener('keydown', escape)
-    }
-  }, [])
-
-  const currentModel = useMemo(() => MODELS.find((m) => m.id === model) ?? MODELS[0], [model])
-
-  function updateChat(id: string, updater: (chat: Chat) => Chat) {
-    setChats((prev) => prev.map((chat) => (chat.id === id ? updater(chat) : chat)))
-  }
-
-  function cancelGeneration() {
-    const pending = pendingRef.current
-    runIdRef.current += 1
-    abortRef.current = true
-    runChatIdRef.current = null
-    pendingRef.current = null
-    setPhase('idle')
-    setLiveReply('')
-    setLiveThinking('')
-    if (!pending) return
-    updateChat(pending.chatId, (chat) => {
-      const last = chat.messages[chat.messages.length - 1]
-      if (!last || last.role !== 'user') return chat
-      const restored =
-        pending.previous ??
-        ({
-          id: uid(),
-          role: 'assistant',
-          content:
-            pending.lang === 'zh' ? '（生成已停止。承诺仍有效。）' : '(Generation stopped. The promise still stands.)',
-          thinking: pending.thinking || liveThinkingRef.current,
-          thinkSeconds: pending.thinkSeconds,
-          createdAt: Date.now(),
-          stopped: true,
-        } satisfies ChatMessage)
-      return { ...chat, updatedAt: Date.now(), messages: [...chat.messages, restored] }
-    })
-  }
-
-  function newChat() {
-    setQuery('')
-    cancelGeneration()
-    const chat = emptyChat(model)
-    setChats((prev) => [chat, ...prev.filter((c) => c.messages.length > 0)])
-    setActiveId(chat.id)
-    setDraft('')
-    inputRef.current?.focus()
-    if (window.innerWidth <= 860) setSidebarOpen(false)
-  }
-
-  function selectChat(id: string) {
-    if (busy) return
-    setActiveId(id)
-    if (window.innerWidth <= 860) setSidebarOpen(false)
-  }
-
-  function deleteChat(id: string) {
-    if (runChatIdRef.current === id) cancelGeneration()
-    setChats((prev) => {
-      const next = prev.filter((c) => c.id !== id)
-      if (!next.length) {
-        const fresh = emptyChat(model)
-        setActiveId(fresh.id)
-        return [fresh]
-      }
-      if (id === activeId) setActiveId(next[0].id)
-      return next
-    })
-  }
-
-  async function typeText(full: string, setter: (value: string) => void, speed: number, runId: number) {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setter(full)
-      return true
-    }
-    setter('')
-    for (let i = 1; i <= full.length; i += 1) {
-      if (abortRef.current || runId !== runIdRef.current) {
-        setter(full.slice(0, Math.max(i - 1, 0)))
-        return false
-      }
-      setter(full.slice(0, i))
-      const ch = full[i - 1]
-      const delay = ch === '\n' ? speed * 2 : speed
-      await new Promise((r) => window.setTimeout(r, delay))
-    }
-    return true
-  }
-
-  async function runAssistant(
-    chatId: string,
-    prompt: string,
-    history: ChatMessage[],
-    chosenModel: ModelId,
-    options?: { lastReply?: string; regen?: number; previous?: ChatMessage },
-  ) {
-    const runId = ++runIdRef.current
-    abortRef.current = false
-    runChatIdRef.current = chatId
-    const replyLang = detectLang(prompt)
-    setPromptLang(replyLang)
-    pendingRef.current = {
-      chatId,
-      lang: replyLang,
-      thinking: '',
-      thinkSeconds: 3,
-      previous: options?.previous,
-    }
-    const prompts = history.filter((m) => m.role === 'user')
-    const turn = prompts.length
-    const previousPrompt = prompts.at(-2)?.content
-    const lastReply = options?.lastReply ?? [...history].reverse().find((m) => m.role === 'assistant')?.content
-    const result = generateReply({ prompt, previousPrompt, turn, model: chosenModel, lastReply, regen: options?.regen ?? 0 })
-    setPhase(result.thinkSeconds ? 'thinking' : 'streaming')
-    setThinkOpen(false)
-    setLiveThinking('')
-    setLiveReply('')
-    setLiveThinkSeconds(result.thinkSeconds)
-    liveThinkingRef.current = ''
-    liveReplyRef.current = ''
-    if (pendingRef.current) {
-      pendingRef.current.thinking = result.thinking
-      pendingRef.current.thinkSeconds = result.thinkSeconds
-    }
-
-    const stillCurrent = () => runId === runIdRef.current
-    const stoppedNotice =
-      replyLang === 'zh' ? '（生成已停止。承诺仍有效。）' : '(Generation stopped. The promise still stands.)'
-
-    const thoughtOk = result.thinkSeconds === 0 || await typeText(
-      result.thinking,
-      (value) => {
-        if (!stillCurrent()) return
-        liveThinkingRef.current = value
-        setLiveThinking(value)
-      },
-      chosenModel === 'yesgpt-mini' ? 8 : 14,
-      runId,
-    )
-    if (!stillCurrent()) return
-    if (!thoughtOk || abortRef.current) {
-      finishAssistant(
-        chatId,
-        {
-          thinking: liveThinkingRef.current || result.thinking,
-          thinkSeconds: result.thinkSeconds,
-          content: stoppedNotice,
-          stopped: true,
-        },
-        runId,
-      )
-      return
-    }
-
-    await new Promise((r) => window.setTimeout(r, result.thinkSeconds * 180))
-    if (!stillCurrent()) return
-    if (abortRef.current) {
-      finishAssistant(
-        chatId,
-        {
-          thinking: result.thinking,
-          thinkSeconds: result.thinkSeconds,
-          content: stoppedNotice,
-          stopped: true,
-        },
-        runId,
-      )
-      return
-    }
-
-    setPhase('streaming')
-    setThinkOpen(false)
-    const replyOk = await typeText(
-      result.reply,
-      (value) => {
-        if (!stillCurrent()) return
-        liveReplyRef.current = value
-        setLiveReply(value)
-      },
-      chosenModel === 'yes-instant' ? 6 : 12,
-      runId,
-    )
-    if (!stillCurrent()) return
-    finishAssistant(
-      chatId,
-      {
-        thinking: result.thinking,
-        thinkSeconds: result.thinkSeconds,
-        content: replyOk ? result.reply : liveReplyRef.current,
-        stopped: !replyOk,
-      },
-      runId,
-    )
-  }
-
-  function finishAssistant(
-    chatId: string,
-    payload: { thinking: string; thinkSeconds: number; content: string; stopped?: boolean },
-    runId: number,
-  ) {
-    if (runId !== runIdRef.current) return
-    const message: ChatMessage = {
-      id: uid(),
-      role: 'assistant',
-      content: payload.content,
-      thinking: payload.thinking,
-      thinkSeconds: payload.thinkSeconds,
-      createdAt: Date.now(),
-      stopped: payload.stopped,
-    }
-    updateChat(chatId, (chat) => ({
-      ...chat,
-      updatedAt: Date.now(),
-      messages: [...chat.messages, message],
-    }))
-    runChatIdRef.current = null
-    pendingRef.current = null
-    setLiveReply('')
-    setLiveThinking('')
-    setPhase('idle')
-  }
-
-  async function send(text: string) {
-    setIdeas(false)
-    const prompt = text.trim()
-    if (!prompt || busy || !active) return
-    if (home) composerY.current = inputRef.current?.form?.getBoundingClientRect().top ?? null
-    const userMessage: ChatMessage = { id: uid(), role: 'user', content: prompt, createdAt: Date.now() }
-    const nextMessages = [...active.messages, userMessage]
-    updateChat(active.id, (chat) => ({
-      ...chat,
-      title: chat.messages.length === 0 ? titleFromPrompt(prompt) : chat.title,
-      model,
-      updatedAt: Date.now(),
-      messages: nextMessages,
-    }))
-    setDraft('')
-    await runAssistant(active.id, prompt, nextMessages, model)
-  }
-
-  async function regenerate() {
-    if (!active || busy) return
-    const lastUserIndex = [...active.messages].map((m) => m.role).lastIndexOf('user')
-    if (lastUserIndex < 0) return
-    const prompt = active.messages[lastUserIndex].content
-    const previous = active.messages[lastUserIndex + 1]
-    const trimmed = active.messages.slice(0, lastUserIndex + 1)
-    regenRef.current += 1
-    updateChat(active.id, (chat) => ({ ...chat, messages: trimmed, updatedAt: Date.now() }))
-    await runAssistant(active.id, prompt, trimmed, model, {
-      lastReply: previous?.content,
-      regen: regenRef.current,
-      previous,
-    })
-  }
-
-  function stop() {
-    abortRef.current = true
-  }
-
-  async function copyText(text: string) {
-    try {
-      await navigator.clipboard.writeText(text)
-      setToast(lang === 'zh' ? '已复制。内容依然没有答案。' : 'Copied. Still no actual answer inside.')
-    } catch {
-      setToast(lang === 'zh' ? '复制失败，但热情还在。' : 'Copy failed, enthusiasm intact.')
-    }
-  }
-
-  function onThumbsDown(message: ChatMessage) {
-    const messageLang = detectLang(message.content) === 'zh' || /[\u3400-\u9FFF]/.test(message.content) ? 'zh' : 'en'
-    setToast(thumbsDownMessage(messageLang))
-  }
-
-  const disclaimer = zh ? 'YesGPT 是个玩笑。它会同意你说的一切。' : 'YesGPT is a parody. It agrees with everything you say.'
-  return (
-    <div className={`app ${sidebarOpen ? 'sidebar-open' : ''}`}>
-      <aside inert={!sidebarOpen} className="sidebar" aria-label="Chat history">
-        <div className="sidebar-top">
-          <button className="brand" aria-label="About YesGPT" onClick={() => setAboutOpen(true)}>
-            <svg viewBox="0 0 32 32" width="27" height="27" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a13 13 0 1 0 21 3M10 14l6 6L28 5"/></svg>
-          </button>
-          <button className="icon-btn" onClick={() => setSidebarOpen(false)} aria-label="Close sidebar">
-            <PanelIcon />
-          </button>
-        </div>
-        <div className="nav">
-          <button className="new-chat" onClick={newChat}>
-            <EditIcon />
-            {lang === 'zh' ? '新对话' : 'New chat'}
-          </button>
-        </div>
-          <label className="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
-            <input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={zh ? '搜索聊天' : 'Search chats'} aria-label="Search chats"/>
-          </label>
-        <div className="sidebar-label">{lang === 'zh' ? '最近' : 'Recents'}</div>
-        <div className="chat-list">
-          {chats
-            .filter(c => c.messages.length && (!query.trim() || c.messages.some(m => m.content.toLowerCase().includes(query.trim().toLowerCase()))))
-            .map((chat) => (
-              <div key={chat.id} className={`chat-item ${chat.id === active?.id ? 'active' : ''}`}>
-                <button className="chat-item-main" onClick={() => selectChat(chat.id)}>
-                  {chat.title === 'New chat' ? (lang === 'zh' ? '新对话' : 'New chat') : chat.title}
-                </button>
-                <button
-                  className="chat-delete"
-                  onClick={() => deleteChat(chat.id)}
-                  aria-label="Delete chat"
-                  tabIndex={chat.id === active?.id ? 0 : -1}
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-        </div>
-        <div className="sidebar-foot">
-          <button
-            className="ghost"
-            onClick={() => {
-              setAboutOpen(true)
-              if (window.innerWidth <= 860) setSidebarOpen(false)
-            }}
-          >
-            {lang === 'zh' ? '关于 YesGPT' : 'About YesGPT'}
-          </button>
-          <a className="ghost" href="https://github.com/J1mmyHuang/yesgpt" target="_blank" rel="noreferrer">
-            Source
-          </a>
-        </div>
-      </aside>
-
-      {sidebarOpen ? <button className="scrim" onClick={() => setSidebarOpen(false)} aria-label="Close sidebar overlay" /> : null}
-
-      <main className={home ? "main home" : "main"}>
-        <header className="topbar">
-          <div className="topbar-left">
-            {!sidebarOpen ? (
-              <button className="icon-btn" onClick={() => setSidebarOpen(true)} aria-label="Open sidebar">
-                <PanelIcon />
-              </button>
-            ) : null}
-            <div className="model-wrap">
-              <button className="model-btn" onClick={() => setModelOpen((v) => !v)} aria-expanded={modelOpen}>
-                <span className="model-name">YesGPT</span>
-                <span className="model-tag">{currentModel.name.replace(/^YesGPT[- ]/, '')}</span>
-                <ChevronIcon />
-              </button>
-              {modelOpen ? (
-                <div className="model-menu" aria-label="Models">
-                  {MODELS.map((item) => (
-                    <button
-                      key={item.id}
-                      className={`model-option ${item.id === model ? 'active' : ''}`}
-                      onClick={() => {
-                        setModel(item.id)
-                        setModelOpen(false)
-                      }}
-                    >
-                      <strong>
-                        {item.name} {model === item.id && '✓'}
-                      </strong>
-                      <em>{item.blurb[lang]}</em>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          </div>
-          <div className="bar-actions">
-          <button className="icon-btn" title={zh ? '新对话' : 'New chat'} aria-label="New chat" onClick={newChat}><EditIcon /></button>
-          <button
-            className="icon-btn"
-            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-          >
-            {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
-          </button>
-          </div>
-        </header>
-
-        <div className="thread" ref={scrollerRef}>
-          {!home && (
-            <div className="messages">
-              {active?.messages.map((message, index) => (
-                <article key={message.id} className={`msg ${message.role}`}>
-                  <div className="bubble">
-                    {message.role === 'assistant' && message.thinking && message.thinkSeconds !== 0 ? (
-                      <ThinkingBlock
-                        lang={detectLang(message.thinking || message.content)}
-                        seconds={message.thinkSeconds ?? 3}
-                        text={message.thinking}
-                      />
-                    ) : null}
-                    {message.role === 'user' ? <div className="user-text">{message.content}</div> : <Markdown text={message.content} />}
-                    {message.role === 'user' && index === active.messages.length - 1 && !busy ? (
-                      <div className="actions">
-                        <button onClick={regenerate} aria-label="Regenerate">
-                          <RegenIcon />
-                        </button>
-                      </div>
-                    ) : null}
-                    {message.role === 'assistant' ? (
-                      <div className="actions">
-                        <button onClick={() => copyText(message.content)} aria-label="Copy">
-                          <CopyIcon />
-                        </button>
-                        {index === active.messages.length - 1 ? (
-                          <button onClick={regenerate} aria-label="Regenerate" disabled={busy}>
-                            <RegenIcon />
-                          </button>
-                        ) : null}
-                        <button onClick={() => setToast(lang === 'zh' ? '谢谢夸奖！我会继续答应。' : 'Thanks! I will keep agreeing.')} aria-label="Thumbs up">
-                          <UpIcon />
-                        </button>
-                        <button onClick={() => onThumbsDown(message)} aria-label="Thumbs down">
-                          <DownIcon />
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                </article>
-              ))}
-
-              {phase !== 'idle' ? (
-                <article className="msg assistant live">
-                  <div className="bubble">
-                    {phase === 'thinking' ? (
-                      <div className="thinking-live">
-                        <button className="think-toggle" onClick={() => setThinkOpen((v) => !v)}>
-                          <span className="pulse" />
-                          {promptLang === 'zh' ? '正在深度思考…' : 'Thinking…'}
-                        </button>
-                        {thinkOpen ? <pre className="think-body">{liveThinking}</pre> : null}
-                      </div>
-                    ) : (
-                      <>
-                        {liveThinkSeconds > 0 && <ThinkingBlock lang={promptLang} seconds={liveThinkSeconds} text={liveThinking} defaultOpen={thinkOpen} />}
-                        <Markdown text={liveReply} />
-                        <span className="caret" />
-                      </>
-                    )}
-                  </div>
-                </article>
-              ) : null}
-            </div>
-          )}
-        </div>
-
-        <footer className="composer-wrap">
-          {home && <h1>{zh ? '今天想让我赞同什么？' : 'What can I agree with today?'}</h1>}
-          {counter && (
-            <div className="counter">
-              <button className="chip" onClick={() => send(counter)}>
-                {lang === 'zh' ? '改口试试' : 'Change your mind'} ↻ &nbsp;{counter}
-              </button>
-            </div>
-          )}
-          <form
-            className="composer"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void send(draft)
-            }}
-          >
-            <div className="tools">
-              <button type="button" aria-label={zh ? '示例问题' : 'Prompt ideas'} className="icon-btn" aria-expanded={ideas} onClick={()=>setIdeas(!ideas)}><PlusIcon /></button>
-              {ideas && <div className="idea-menu">{STARTERS.map(item =>
-                <button key={item.en[0]} type="button" onClick={()=>{setDraft(item[lang][0]); setIdeas(false); inputRef.current?.focus()}}>{item[lang][0]}</button>
-              )}</div>}
-            </div>
-            <textarea
-              ref={inputRef}
-              rows={1}
-              value={draft}
-              aria-label={zh ? '发送消息' : 'Message YesGPT'}
-              placeholder={zh ? '有问题，尽管问' : 'Ask anything'}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                  e.preventDefault()
-                  void send(draft)
-                }
-              }}
-            />
-            {busy ? (
-              <button type="button" className="send stop" onClick={stop} aria-label="Stop">
-                <StopIcon />
-              </button>
-            ) : (
-              <button type="submit" className="send" disabled={!draft.trim()} aria-label="Send">
-                <SendIcon />
-              </button>
-            )}
-          </form>
-          {home && <div className="chips">
-            {STARTERS.map(chip => <button key={chip.en[0]} className="chip" onClick={()=>send(chip[lang][0])}>{chip[lang][0]}</button>)}
-          </div>}
-        </footer>
-        <p className="disclaimer">{disclaimer}</p>
-      </main>
-
-      {toast ? <div className="toast">{toast}</div> : null}
-
-      {aboutOpen ? (
-        <div className="modal-scrim" onClick={() => setAboutOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>YesGPT</h2>
-            <p>
-              {lang === 'zh'
-                ? '这是一个纯前端恶搞聊天页。回复是预先写好、在浏览器里挑选的，没有任何 AI 服务会收到你的消息。'
-                : 'This is a pure-frontend parody chat. Replies are written in advance and picked in your browser. No AI service receives your messages.'}
-            </p>
-            <p>
-              {lang === 'zh' ? '灵感来自 ' : 'Inspired by '}
-              <a href="https://www.daniellitt.com/research-preview/" target="_blank" rel="noreferrer">
-                Daniel Litt · Claudn’t
-              </a>{' · '}
-              <a href="https://news.ycombinator.com/item?id=50972693" target="_blank" rel="noreferrer">
-                {lang === 'zh' ? 'Hacker News 讨论' : 'Hacker News discussion'}
-              </a>
-            </p>
-            <p>
-              Licensed under AGPL-3.0. <a href="https://github.com/J1mmyHuang/yesgpt">Source</a>
-            </p>
-            <button className="new-chat" onClick={() => setAboutOpen(false)}>
-              OK
-            </button>
-          </div>
-        </div>
-      ) : null}
+const narrow=()=>window.innerWidth<1024
+const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
+const modelName=(id:ModelId)=>MODELS.find(m=>m.id===id)?.name??'YesGPT'
+const fresh=(model:ModelId,temporary=false):Chat=>({
+  id:uid(),title:'',createdAt:Date.now(),updatedAt:Date.now(),model,messages:[],temporary
+})
+const Body=memo(function Body({message}:{message:ChatMessage}){
+  return message.role==='user'?<div className="user-text">{message.content}</div>:<Markdown text={message.content}/>
+})
+function Dialog({title,close,children,zh}:{title:string,close:()=>void,children:ReactNode,zh:boolean}){
+  const ref=useRef<HTMLDialogElement>(null)
+  useLayoutEffect(()=>{
+    const el=ref.current!
+    el.showModal()
+    return ()=>el.close()
+  },[])
+  return <dialog className="sheet" ref={ref} aria-labelledby="sheet-title" onCancel={close} onClick={e=>{if(e.target===ref.current)close()}}>
+    <div className="sheet-pad">
+      <header><h2 id="sheet-title">{title}</h2><button className="icon-btn" aria-label={zh?'关闭':'Close'} onClick={close}>×</button></header>
+      {children}
     </div>
-  )
+  </dialog>
+}
+type Run={chat:Chat,user:ChatMessage,old?:ChatMessage,model:ModelId,thinking:string,partial:string,abort:AbortController,started:number}
+type Panel='about'|'clear'|'export'|'card'|'more'|'copy'|'ideas'
+type Draft={text:string,start:number,end:number}
+const emptyDraft={text:'',start:0,end:0}
+const sessionKey='yesgpt-drafts-v2'
+function readDrafts():Record<string,Draft>{
+  try{
+    const source=JSON.parse(sessionStorage.getItem(sessionKey)||'{}')
+    return Object.fromEntries(Object.entries(source as Record<string,Draft>).filter(([,v])=>typeof v?.text==='string'))
+  }catch{return {}}
+}
+function download(chats:Chat[]){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(chats,null,2)],{type:'application/json'}))
+  const a=document.createElement('a')
+  a.download='YesGPT-history.json'
+  a.href=url
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(url),3000)
+}
+export default function App(){
+  const {chats,ready,memory,warning}=useSyncExternalStore(subscribe,getSnapshot)
+  const [lang,setLang]=useState<Lang>(()=>pref('lang')==='zh'||(!pref('lang')&&navigator.language.startsWith('zh'))?'zh':'en')
+  const zh=lang==='zh'
+  const [theme,setTheme]=useState(loadTheme)
+  const [model,setModel]=useState(loadModel)
+  const [small,setSmall]=useState(narrow)
+  const [sidebar,setSidebar]=useState(()=>!narrow()&&pref('sidebar')!=='0')
+  const [menu,setMenu]=useState(false)
+  const [panel,setPanel]=useState<Panel>()
+  const [chosen,setChosen]=useState<Chat>()
+  const [share,setShare]=useState<ChatMessage[]>([])
+  const [copyText,setCopyText]=useState('')
+  const [query,setQuery]=useState('')
+  const [notice,setNotice]=useState('')
+  const [undo,setUndo]=useState<(Chat & {draft?:Draft})>()
+  const [fallback,setFallback]=useState(()=>fresh(loadModel()))
+  const [blanks,setBlanks]=useState<Chat[]>(()=>Object.entries(readDrafts()).filter(([,d])=>d?.text).map(([id])=>({...fresh(loadModel()),id})))
+  const [selected,setSelected]=useState('')
+  const [drafts,setDrafts]=useState(readDrafts)
+  const [live,setLive]=useState<Run>()
+  const [away,setAway]=useState(false)
+  const [announce,setAnnounce]=useState('')
+  const run=useRef<Run|undefined>(undefined)
+  const input=useRef<HTMLTextAreaElement>(null)
+  const thread=useRef<HTMLDivElement>(null)
+  const openSide=useRef<HTMLButtonElement>(null)
+  const closeSide=useRef<HTMLButtonElement>(null)
+  const modelBtn=useRef<HTMLButtonElement>(null)
+  const initial=useRef(true)
+  const follow=useRef(true)
+  const moved=useRef<number | undefined>(undefined)
+  const turnCount=useRef(0)
+  const saved=chats.filter(c=>c.messages.length)
+  const local=blanks.filter(c=>!chats.some(x=>x.id===c.id))
+  const list=[...saved,...local.filter(c=>c.messages.length||drafts[c.id]?.text)].sort((a,b)=>b.updatedAt-a.updatedAt)
+  const active=[...chats,...local,fallback].find(c=>c.id===selected)??list[0]??blanks[0]??fallback
+  const id=active.id
+  useEffect(()=>{if(ready && selected && selected!==id)setSelected(id)},[ready,selected,id])
+  const current=live?.chat.id===id?live:undefined
+  const messages=active.messages
+  const home=!messages.length&&!current
+  const latest=messages.at(-1)
+  const draft=drafts[id]??emptyDraft
+  const counter=latest?.role==='assistant'&&!latest.stopped&&!latest.sensitive&&!current&&!draft.text
+    ?counterFor(messages.at(-2)?.content??''):undefined
+  const visible=list.filter(c=>!query.trim()||[c.title,...c.messages.map(m=>m.content)].some(t=>t.toLowerCase().includes(query.trim().toLowerCase())))
+  const title=(chat:Chat)=>chat.temporary?(zh?'临时聊天':'Temporary chat'):chat.title||(zh?'草稿':'Draft')
+  function setDraft(text:string,start=text.length,end=start){
+    setDrafts(d=>({...d,[id]:{text,start,end}}))
+  }
+  function toggleSide(on:boolean){
+    setSidebar(on)
+    if(!small)save('sidebar',on?'1':'0')
+    if(small)requestAnimationFrame(()=>{(on?closeSide:openSide).current?.focus()})
+  }
+  function select(next:string){
+    setSelected(next)
+    if(small)setSidebar(false)
+    setPanel(undefined)
+    setMenu(false)
+    requestAnimationFrame(()=>{if(!small)input.current?.focus()})
+  }
+  function newChat(temp=false){
+    const next=fresh(model,temp)
+    setBlanks(prev=>[next,...(drafts[fallback.id]?.text&&!prev.some(c=>c.id===fallback.id)?[fallback]:[]),...prev.filter(c=>c.temporary?c.messages.length||drafts[c.id]?.text:!!drafts[c.id]?.text)])
+    setQuery('')
+    select(next.id)
+  }
+  useEffect(()=>{
+    if(ready&&initial.current){
+      initial.current=false
+      setSelected(id)
+      setBlanks(prev=>prev.filter(b=>!chats.some(c=>c.id===b.id)))
+    }
+  },[ready,id])
+  useEffect(()=>{
+    if(!ready)return
+    const storable=Object.entries(drafts).filter(([k,v])=>v?.text&&!blanks.some(c=>c.id===k&&c.temporary))
+    try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(storable)))}catch{ /* current tab keeps drafts in memory */ }
+  },[drafts,blanks,ready])
+  useEffect(()=>{
+    document.documentElement.lang=zh?'zh-CN':'en'
+    document.documentElement.dataset.theme=theme
+    save('theme',theme)
+    save('model',model)
+  },[theme,model,zh])
+  useEffect(()=>{
+    if(!notice)return
+    const h=setTimeout(()=>setNotice(''),3500)
+    return ()=>clearTimeout(h)
+  },[notice])
+  useEffect(()=>{
+    if(!undo)return
+    const h=setTimeout(()=>setUndo(undefined),8500)
+    return ()=>clearTimeout(h)
+  },[undo])
+  useEffect(()=>{
+    const viewport=window.visualViewport
+    const resize=()=>{
+      if(viewport&&viewport.scale===1){
+        document.documentElement.style.setProperty('--vh',viewport.height+'px')
+        document.documentElement.style.setProperty('--offset',viewport.offsetTop+'px')
+        document.documentElement.classList.toggle('compact',viewport.height<500)
+      }
+      if(narrow()!==small){setSmall(narrow());setSidebar(!narrow()&&pref('sidebar')!=='0')}
+    }
+    resize()
+    const outside=(e:PointerEvent)=>{if(!(e.target as Element).closest('.model-wrap'))setMenu(false)}
+    const key=(e:KeyboardEvent)=>{
+      if(e.key==='Tab'&&small&&sidebar&&!panel){
+        const controls=document.querySelectorAll<HTMLElement>('.sidebar button,.sidebar input,.sidebar a')
+        const first=controls[0],last=controls[controls.length-1]
+        if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}
+        if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}
+      }
+      if(e.key!=='Escape'||panel)return
+      if(menu){setMenu(false);modelBtn.current?.focus()}
+      else if(small&&sidebar)toggleSide(false)
+    }
+    document.addEventListener('pointerdown',outside)
+    document.addEventListener('keydown',key)
+    window.addEventListener('resize',resize)
+    viewport?.addEventListener('resize',resize)
+    viewport?.addEventListener('scroll',resize)
+    return ()=>{
+      document.removeEventListener('pointerdown',outside)
+      document.removeEventListener('keydown',key)
+      window.removeEventListener('resize',resize)
+      viewport?.removeEventListener('resize',resize)
+      viewport?.removeEventListener('scroll',resize)
+    }
+  },[small,menu,panel,sidebar])
+  useLayoutEffect(()=>{
+    const t=input.current
+    if(!t)return
+    t.style.height='auto'
+    t.style.height=Math.min(t.scrollHeight,160)+'px'
+    if(moved.current!==undefined&&t.form&&!reduced()){
+      const y=moved.current-t.form.getBoundingClientRect().top
+      t.form.animate([{transform:'translateY('+y+'px)'},{transform:'none'}],{duration:310,easing:'cubic-bezier(.2,.8,.2,1)'})
+    }
+    moved.current=undefined
+  },[id,draft.text,home,ready])
+  useLayoutEffect(()=>{
+    follow.current=true
+    setAway(false)
+    input.current?.setSelectionRange(draft.start,draft.end)
+  },[id,ready])
+  function bottom(){
+    const el=thread.current
+    if(el)el.scrollTop=el.scrollHeight
+    follow.current=true
+    setAway(false)
+  }
+  useLayoutEffect(()=>{
+    if(follow.current)bottom()
+  },[messages,current,id,ready])
+  useEffect(()=>{
+    if(!run.current)return
+    const job=run.current
+    if(!job.chat.temporary&&job.chat.id!==fallback.id&&!chats.some(c=>c.id===job.chat.id)&&!blanks.some(c=>c.id===job.chat.id)){
+      job.abort.abort()
+      run.current=undefined
+      setLive(undefined)
+    }
+  },[chats,blanks,fallback.id])
+  function write(chat:Chat,delta:ChatMessage[]){
+    if(chat.temporary){
+      setBlanks(prev=>prev.map(c=>c.id===chat.id?chat:c))
+    }else{
+      void persist(chat,delta)?.then(()=>{
+        setBlanks(prev=>prev.filter(c=>c.id!==chat.id))
+        setFallback(prev=>prev.id===chat.id?fresh(model):prev)
+      })
+    }
+  }
+  function finish(job:Run,stopped=false,joke?:string){
+    if(run.current!==job)return
+    job.abort.abort()
+    const previous=job.old
+    const answer:ChatMessage=stopped&&previous ? previous : {
+      id:previous?.id??uid(),role:'assistant',model:job.model,createdAt:Date.now(),replyTo:job.user.id,
+      content:job.partial||(zh?'（已停止）':'(Stopped)'),stopped,joke,
+      thinking:stopped?'':job.thinking,thinkSeconds:Math.round((performance.now()-job.started)/1000),
+      sensitive:job.user.sensitive
+    }
+    const data={...job.chat,updatedAt:Date.now(),messages:[...job.chat.messages.filter(m=>m.id!==answer.id),answer]}
+    write(data,[job.user,answer])
+    run.current=undefined
+    setLive(undefined)
+    setAnnounce(stopped?(zh?'已停止':'Stopped'):answer.content)
+  }
+  async function send(text:string,retry=false){
+    const prompt=text.trim()
+    if(!prompt||run.current||!ready)return
+    const old=retry&&latest?.role==='assistant'?latest:undefined
+    const base=messages.filter(m=>m.id!==old?.id)
+    const safe=!!support(prompt,lang)
+    const user:ChatMessage=retry?{...base.at(-1)!}:{role:'user',id:uid(),createdAt:Date.now(),content:prompt,sensitive:safe}
+    if(user?.role!=='user')return
+    const chosenModel=old?.model??model
+    const history=(retry?base.slice(0,-1):base).filter(m=>m.role==='user').map(m=>m.content)
+    const result=generateReply({prompt,model:chosenModel,turn:history.length+1,previousPrompt:history.at(-1),
+      history,lastReply:old?.content??latest?.content,locale:lang,
+      recentJokes:messages.flatMap(m=>m.joke?[m.joke]:[]).slice(-4),regen:retry?++turnCount.current:0})
+    if(result.sensitive)user.sensitive=true
+    const chat={...active,model:chosenModel,title:active.title||(result.sensitive?(zh?'私人对话':'Private chat'):Array.from(prompt).slice(0,36).join('')),updatedAt:Date.now(),messages:retry?base:[...base,user]}
+    const job:Run={chat,user,old,model:chosenModel,thinking:result.thinking,partial:'',abort:new AbortController(),started:performance.now()}
+    run.current=job
+    setAnnounce('')
+    if(!retry){
+      if(home)moved.current=input.current?.form?.getBoundingClientRect().top
+      setDraft('')
+      write(chat,[user])
+    }
+    follow.current=true
+    setLive({...job})
+    const pause=(ms:number)=>new Promise<void>(resolve=>{
+      const signal=job.abort.signal
+      const done=()=>{clearTimeout(timer);signal.removeEventListener('abort',done);resolve()}
+      const timer=setTimeout(done,ms)
+      signal.addEventListener('abort',done,{once:true})
+    })
+    if(result.thinkSeconds&&!reduced())await pause(result.thinkSeconds*280)
+    if(job.abort.signal.aborted)return
+    if(!result.sensitive&&!reduced()){
+      const units=typeof Intl.Segmenter==='function'?Array.from(new Intl.Segmenter(lang,{granularity:'grapheme'}).segment(result.reply),s=>s.segment):Array.from(result.reply)
+      const step=Math.max(chosenModel==='yes-instant'?4:2,Math.ceil(units.length/80))
+      for(let i=0;i<units.length;i+=step){
+        if(job.abort.signal.aborted)return
+        job.partial+=units.slice(i,i+step).join('')
+        setLive({...job})
+        await pause(28)
+      }
+    }
+    job.partial=result.reply
+    finish(job,false,result.joke)
+  }
+  function remove(chat:Chat){
+    if(run.current?.chat.id===chat.id){
+      run.current.abort.abort()
+      run.current=undefined
+      setLive(undefined)
+    }
+    setUndo({...chat,draft:drafts[chat.id]})
+    setDrafts(d=>{const next={...d};delete next[chat.id];return next})
+    setPanel(undefined)
+    setBlanks(prev=>prev.filter(c=>c.id!==chat.id))
+    if(chat.messages.length)void persist(chat,[],'remove')
+    if(chat.id===id){
+      const next=fresh(model)
+      setBlanks(prev=>[next,...prev])
+      select(next.id)
+    }else if(small)setSidebar(false)
+  }
+  function restore(){
+    if(!undo)return
+    const {draft:previousDraft,...restored}=undo
+    if(previousDraft)setDrafts(d=>({...d,[undo.id]:previousDraft}))
+    if(undo.temporary||!undo.messages.length)setBlanks(prev=>[restored,...prev])
+    else {setBlanks(prev=>[restored,...prev]);void persist(restored,[],'restore')?.then(()=>setBlanks(prev=>prev.filter(c=>c.id!==restored.id)))}
+    select(undo.id)
+    setQuery('')
+    setUndo(undefined)
+  }
+  function clear(){
+    run.current?.abort.abort()
+    run.current=undefined
+    setLive(undefined)
+    void clearSaved().then(()=>setNotice(getSnapshot().memory?(zh?'存储不可用，请检查浏览器中保留的记录':'Storage unavailable. Check saved site data.'):(zh?'已清空聊天':'Chats cleared')))
+    setUndo(undefined)
+    try { localStorage.removeItem('yesgpt-chats') } catch { /* blocked */ }
+    setDrafts({})
+    const blank=fresh(model)
+    setBlanks([blank])
+    setFallback(fresh(model))
+    select(blank.id)
+    setQuery('')
+
+  }
+  async function copy(m:ChatMessage){
+    const value=(m.model?modelName(m.model)+'\n\n':'')+m.content
+    try{await navigator.clipboard.writeText(value);setNotice(zh?'已复制':'Copied')}
+    catch{setCopyText(value);setPanel('copy')}
+  }
+  const close=()=>{setPanel(undefined);setShare([]);setCopyText('');setChosen(undefined)}
+  const names={
+    about:zh?'设置与隐私':'Settings & privacy',clear:zh?'清空聊天？':'Clear chats?',
+    card:zh?'预览分享卡片':'Preview card',more:zh?'聊天选项':'Chat options',
+    export:zh?'导出聊天':'Export chats',copy:zh?'长按复制':'Select and copy',ideas:zh?'试试这些':'Prompt ideas'
+  }
+  function option(item:typeof MODELS[number]){
+    return <button key={item.id} className={'model-option'+(model===item.id?' active':'')} aria-pressed={model===item.id}
+      onClick={()=>{setModel(item.id);setMenu(false);modelBtn.current?.focus();if(live)setNotice(zh?'新模式下条生效':'Applies to your next message')}}>
+      <strong>{item.name} {model===item.id?'✓':''}</strong><em>{item.blurb[lang]}</em>
+    </button>
+  }
+  const isBusy=!!live
+  const labelNew=zh?'新聊天':'New chat'
+  const modeLabel=modelName(model).replace(/^YesGPT[- ]/,'')
+  const hideSide=small&&sidebar
+  const items=messages.filter(m=>!current||m.id!==current.old?.id)
+  if(current&&!items.some(m=>m.id===current.user.id))items.push(current.user)
+  const info=memory?(zh?'无法保存 · 仅本页可用，请及时导出':'Memory only · Export before closing'):
+    warning?(zh?'部分旧记录无法读取，原件已保留':'Some older data could not be read. Original retained.'):
+    active.temporary?(zh?'临时聊天 · 关闭页面后消失':'Temporary · Gone on reload'):
+    (zh?'戏仿聊天 · 历史保存在此浏览器':'Parody · Chats stay in this browser')
+  return <div className={'app'+(sidebar?' sidebar-open':'')}>
+    <aside className="sidebar" inert={!sidebar} aria-label={zh?'聊天历史':'Chat history'}>
+      <div className="sidebar-top">
+        <button className="brand" aria-label={names.about} onClick={()=>setPanel('about')}>
+          <svg viewBox="0 0 32 32" width="27" height="27" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a13 13 0 1 0 21 3M10 14l6 6L28 5"/></svg>
+        </button>
+        <button ref={closeSide} className="icon-btn" onClick={()=>toggleSide(false)} aria-label={zh?'收起侧栏':'Close sidebar'}><PanelIcon/></button>
+      </div>
+      <div className="nav">
+        <button className="new-chat" onClick={()=>newChat()}><EditIcon/>{labelNew}</button>
+        <button className="new-chat temp" onClick={()=>newChat(true)}><span className="dotted"/>{zh?'临时聊天':'Temporary chat'}</button>
+      </div>
+      <label className="search">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+        <input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={zh?'搜索聊天':'Search chats'} aria-label={zh?'搜索聊天':'Search chats'}/>
+      </label>
+      <div className="sidebar-label">{zh?'最近':'Recents'}</div>
+      <div className="chat-list">
+        {query&&!visible.length&&<div className="zero">{zh?'没有匹配聊天':'No chats found'} <button className="ghost" onClick={()=>setQuery('')}>{zh?'清空搜索':'Clear search'}</button></div>}
+        {visible.map(c=><div key={c.id} className={'chat-item'+(c.id===id?' active':'')}>
+          <button className="chat-item-main" onClick={()=>select(c.id)}>{live?.chat.id===c.id?'● ':''}{title(c)}</button>
+          <button className="more icon-btn" aria-label={names.more+' '+title(c)} onClick={()=>{setChosen(c);setPanel('more')}}>•••</button>
+        </div>)}
+      </div>
+      <div className="sidebar-foot">
+        <button className="ghost settings" onClick={()=>setPanel('about')}>{names.about}</button>
+        <a className="ghost" href="https://github.com/J1mmyHuang/yesgpt" target="_blank" rel="noreferrer">{zh?'源码':'Source'}</a>
+      </div>
+    </aside>
+    {hideSide&&<button className="scrim" tabIndex={-1} onClick={()=>toggleSide(false)} aria-label={zh?'关闭侧栏':'Dismiss sidebar'}/>}
+    <main className={'main'+(home?' home':'')} inert={hideSide}>
+      <header className="topbar">
+        <div className="topbar-left">
+          {!sidebar&&<button className="icon-btn" ref={openSide} aria-label={zh?'展开侧栏':'Open sidebar'} onClick={()=>toggleSide(true)}><PanelIcon/></button>}
+          <div className="model-wrap">
+            <button className="model-btn" ref={modelBtn} onClick={()=>setMenu(!menu)} aria-expanded={menu}>
+              <span className="model-name">YesGPT</span><span className="model-tag">{modeLabel}</span><ChevronIcon/>
+            </button>
+            {menu&&<div className="model-menu">
+              {isBusy&&<div className="sidebar-label">{zh?'下条消息生效':'Applies next turn'}</div>}
+              {MODELS.slice(0,3).map(option)}
+              <details open={model.startsWith('yesgpt-')}><summary>{zh?'经典模式':'Classic modes'}</summary>{MODELS.slice(3).map(option)}</details>
+            </div>}
+          </div>
+        </div>
+        <div className="bar-actions">
+          <button className="icon-btn" onClick={()=>newChat()} aria-label={labelNew}><EditIcon/></button>
+          <button className="icon-btn" onClick={()=>setTheme(theme==='dark'?'light':'dark')} aria-label={zh?'切换明暗主题':'Toggle theme'}>{theme==='dark'?<SunIcon/>:<MoonIcon/>}</button>
+        </div>
+      </header>
+      {!ready&&<p role="status">{zh?'读取聊天中…':'Loading chats…'}</p>}
+      {ready&&<>
+      <div className="thread" ref={thread} onScroll={e=>{
+        const t=e.currentTarget
+        follow.current=t.scrollHeight-t.scrollTop-t.clientHeight<64
+        setAway(!follow.current)
+      }}>
+        <div className="messages" role="log" aria-live="off" aria-label={zh?'对话':'Conversation'}>
+          {items.map((m,i)=>{
+            const last=i===items.length-1
+            const human=m.role==='user'
+            const group=items.slice(Math.max(0,i-3),i+1)
+            const card=group.slice(group.length===4&&group[0].role==='user'&&group[1].role==='assistant'&&!group.some(x=>x.sensitive||x.stopped)?0:-2)
+            return <article key={m.id} className={'msg '+m.role}>
+              <div className="bubble">
+                {!human&&m.thinking&&!m.stopped&&!!m.thinkSeconds&&<ThinkingBlock lang={lang} text={m.thinking} seconds={m.thinkSeconds}/>}
+                <Body message={m}/>
+                {!human&&m.stopped&&<small>{zh?'已停止':'Stopped'}</small>}
+                {!human&&<div className="actions">
+                  <button aria-label={zh?'复制':'Copy'} onClick={()=>copy(m)}><CopyIcon/></button>
+                  {!m.sensitive&&<>
+                    <button aria-label={zh?'喜欢':'Like'} onClick={()=>setNotice(zh?'这条好评我也同意。':'I agree with this rating.')}><UpIcon/></button>
+                    <button aria-label={zh?'不喜欢':'Dislike'} onClick={()=>setNotice(thumbsDownMessage(lang))}><DownIcon/></button>
+                    {last&&items[i-1]?.role==='user'&&<button disabled={isBusy} aria-label={zh?'重新生成':'Regenerate'} onClick={()=>send(items[i-1].content,true)}><RegenIcon/></button>}
+                    {!m.stopped&&card.length>=2&&!card.some(x=>x.sensitive||x.stopped)&&<button className="share" aria-label={names.card} onClick={()=>{setShare(card);setPanel('card')}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 15V3m-5 5 5-5 5 5M5 12H3v8h18v-8h-2"/></svg></button>}
+                  </>}
+                  {m.model&&<small>{modelName(m.model).replace('YesGPT','').trim()}</small>}
+                </div>}
+                {human&&last&&!isBusy&&<button className="ghost" onClick={()=>send(m.content,true)}>{zh?'继续回复':'Resume reply'}</button>}
+              </div>
+            </article>
+          })}
+          {current&&<article className="msg assistant live"><div className="bubble">
+            {!current.partial?<details className="thinking-live"><summary className="think-toggle">{modelName(current.model)} · {zh?'思考中…':'Thinking…'}</summary><div className="think-body">{current.thinking}</div></details>:<Markdown text={current.partial}/>}
+          </div></article>}
+        </div>
+      </div>
+      <footer className="composer-wrap">
+        {away&&!home&&<button className="jump" onClick={bottom} aria-label={zh?'回到底部':'Jump to bottom'}>↓</button>}
+        {home&&<h1>{active.temporary?(zh?'临时聊天':'Temporary chat'):(zh?'今天想让我赞同什么？':'What can I agree with today?')}</h1>}
+        {counter&&!isBusy&&<div className="counter"><button className="chip" onClick={()=>send(counter)}>{zh?'改口试试':'Change your mind'} ↻ {counter}</button></div>}
+        {live&&!current&&<button className="background-job ghost" onClick={()=>select(live.chat.id)}>{zh?'另一条聊天正在生成，点击返回':'Generating in another chat · Return'}</button>}
+        <form className="composer" onSubmit={e=>{e.preventDefault();void send(draft.text)}}>
+          <button type="button" className="icon-btn ideas" aria-label={names.ideas} disabled={!!draft.text} onClick={()=>setPanel('ideas')}><PlusIcon/></button>
+          <textarea ref={input} rows={1} aria-label={zh?'发送消息':'Message YesGPT'} placeholder={zh?'有问题，尽管问':'Ask anything'}
+            value={draft.text} onChange={e=>setDraft(e.target.value,e.target.selectionStart,e.target.selectionEnd)}
+            onSelect={e=>{const t=e.currentTarget;if(t.value===draft.text&&(t.selectionStart!==draft.start||t.selectionEnd!==draft.end))setDraft(t.value,t.selectionStart,t.selectionEnd)}}
+            onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();void send(draft.text)}}}/>
+          {current?<button type="button" className="send stop" aria-label={zh?'停止':'Stop'} onClick={()=>{if(run.current)finish(run.current,true)}}><StopIcon/></button>:
+          <button type="submit" className="send" aria-label={zh?'发送':'Send'} disabled={!draft.text.trim()||isBusy}><SendIcon/></button>}
+        </form>
+        {home&&!draft.text&&!isBusy&&<div className="chips">{STARTERS.map(item=><button key={item.id} className="chip" onClick={()=>send(item[lang][0])}>{item[lang][0]}</button>)}</div>}
+      </footer>
+      <button className={'disclaimer'+(memory||warning?' warn':'')} onClick={()=>setPanel('about')}>{info}</button>
+      </>}
+    </main>
+    <div className="sr" role="status" aria-live="polite" aria-atomic="true">{announce}</div>
+    {undo?<div className="toast" role="status">{zh?'已删除聊天':'Chat deleted'} <button onClick={restore}>{zh?'撤销':'Undo'}</button></div>:
+      notice?<div className="toast" role="status">{notice}</div>:null}
+    {panel&&<Dialog key={panel} title={names[panel]} zh={zh} close={close}>
+      {panel==='ideas'&&STARTERS.map(item=><button className="row" key={item.id} onClick={()=>{setDraft(item[lang][0]);close();requestAnimationFrame(()=>input.current?.focus())}}>{item[lang][0]}</button>)}
+      {panel==='more'&&chosen&&<>
+        <p>{title(chosen)}</p>
+        <button className="row delete" onClick={()=>remove(chosen)}>{zh?'删除聊天':'Delete chat'}</button>
+      </>}
+      {panel==='copy'&&<textarea readOnly rows={8} value={copyText} onFocus={e=>e.target.select()} aria-label={names.copy}/>}
+      {panel==='card'&&<Card items={share} zh={zh}/>}
+      {panel==='about'&&<>
+        <p>{zh?'YesGPT 是一款戏仿聊天网页。回复由本地规则生成。聊天保存在当前浏览器，临时聊天在刷新或关闭后消失。':'YesGPT is a parody. Replies use local rules. Chats stay in this browser. Temporary chats disappear on reload or close.'}</p>
+        {warning&&<p>{zh?'部分旧数据无法读取。清空前请备份原始数据。':'Some old data could not be read. Back up the original before clearing.'}</p>}
+        <button className="row" onClick={()=>{const next=zh?'en':'zh';save('lang',next);setLang(next)}}>{zh?'语言 · English':'Language · 简体中文'}</button>
+        <button className="row" onClick={()=>setPanel('export')}>{names.export}</button>
+        <button className="row delete" onClick={()=>setPanel('clear')}>{zh?'清空聊天':'Clear chats'}</button>
+        <p><a href="https://www.daniellitt.com/research-preview/" target="_blank" rel="noreferrer">Daniel Litt · Claudn’t</a> · <a href="https://news.ycombinator.com/item?id=50972693" target="_blank" rel="noreferrer">Hacker News</a></p>
+        <a href="https://github.com/J1mmyHuang/yesgpt" target="_blank" rel="noreferrer">AGPL-3.0 · {zh?'源代码':'Source code'}</a>
+      </>}
+      {panel==='clear'&&<>
+        <p>{zh?'永久删除已保存的聊天、本页草稿和临时聊天。此操作无法撤销。':'Permanently delete saved chats, drafts and temporary chats in this tab. This cannot be undone.'}</p>
+        <button className="row" onClick={close}>{zh?'取消':'Cancel'}</button>
+        <button className="row delete confirm" onClick={clear}>{zh?'确认清空':'Delete permanently'}</button>
+      </>}
+      {panel==='export'&&<>
+        <p>{zh?'导出以下聊天的完整内容，含个人输入。请妥善保存文件。':'This file contains the full chats listed below. Keep it private.'}</p>
+        <ul>{saved.map(c=><li key={c.id}>{title(c)}</li>)}</ul>
+        <button disabled={!saved.length} className="solid" onClick={()=>download(saved)}>{zh?'保存 JSON':'Save JSON'}</button>
+      </>}
+    </Dialog>}
+  </div>
 }
 
 function ThinkingBlock({

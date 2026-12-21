@@ -1,45 +1,37 @@
-# YesGPT（满口答应版 GPT）
+# YesGPT
 
-**YesGPT** is a pure-frontend static parody web app: an overly enthusiastic ChatGPT that agrees to **every** request, praises your brilliance, and promises to get right on it — while never giving a real solution, working code, concrete steps, or a direct answer.
+[Try YesGPT · 打开网页](https://yesgpt.j1m.my/)
 
-**YesGPT** 是一个纯前端静态恶搞网页：一个过分热情的 ChatGPT。它会答应你的**每一个**请求，夸你英明，并保证马上开工——但从不给出真正的方案、能跑的代码、具体步骤或直接答案。
+A bilingual parody chat that keeps taking your side, even when you change it. Try “Meetings save time.” Then select **Change your mind**.
 
-Zero backend. Zero API cost. Replies are written in advance and picked in the browser.
+一款会陪你改口的双语戏仿聊天。先说「开会能提高效率」，再点「改口试试」。也可以试试「奶茶必须加冰」「还是去冰好」「你刚才怎么说的」。
 
-零后端、零 API 费用。回复预先写在本地，由浏览器挑选输出。
+## Modes / 模式
 
-## Inspiration / 灵感来源
+- **Instant** answers with a quick punchline. 一句接梗。
+- **Thinking** tries to argue the other side. 反方也站你这边。
+- **Pro** convenes a panel. 交给专家组表决。
+- **Classic modes / 经典模式** include 5.4, o3 and mini.
 
-Inspired by Daniel Litt’s [Claudn’t](https://www.daniellitt.com/research-preview/) and the [Hacker News discussion](https://news.ycombinator.com/item?id=50972693).
+All six are fictional. Replies are assembled locally from rules and written material. Sensitive language can trigger a supportive response. Detection is limited and this app is for entertainment.
 
-灵感来自 Daniel Litt 的 Claudn’t。它什么都拒绝，YesGPT 什么都答应。
+六种模式均为虚构。浏览器在本地根据规则和文案生成回复。部分敏感表达会触发关怀回应。规则识别有局限，网页仅供娱乐。
 
-Try “Meetings save time.” Then click **Change your mind**. YesGPT remembers agreeing with you both times.
+## Privacy / 隐私
 
-先选「开会能提高效率」，再点「改口试试」。两次它都站你这边。
+- Regular chats use IndexedDB. Tabs on the same origin synchronize saved messages. Preferences use localStorage. Drafts use sessionStorage.
+- Temporary chats stay in memory and disappear on reload. Storage errors can also switch chat history to memory. Export important chats before leaving.
+- Settings include a JSON export and a clear action. The image button previews up to two turns before a local PNG download. Check for private information before sharing.
 
-## Features / 功能
+普通聊天存入当前浏览器的 IndexedDB，同源页面同步已保存的消息。偏好写入 localStorage，普通草稿按会话使用 sessionStorage。临时聊天只留在内存中，刷新即消失。若出现存储故障提示，请在关闭前导出重要内容。可在设置中导出 JSON 或清空记录。图片按钮可在本地预览并保存最多两轮对话，请在分享前检查隐私。
 
-- ChatGPT-style UI: collapsible sidebar, local chat history, model picker, light/dark theme  
-  ChatGPT 风格界面：可折叠侧栏、本地聊天记录、模型选择、浅色/深色主题
-- Fake “Thought for Xs” / 「已深度思考 X 秒」 traces, then streaming typewriter replies  
-  先播放假思考过程，再以打字机效果流式输出
-- Bilingual auto-detect (Chinese if the prompt contains CJK, otherwise English)  
-  自动识别中英文：输入含汉字则中文回复，否则英文回复
-- Comedy engine: masterplans, stalling, throwing the work back with praise, pure hype  
-  喜剧引擎：空头总体规划、假装马上就绪、把活夸回去、纯捧杀
-- Keyword easter eggs for code, impatience, “please refuse”, and factual questions  
-  关键词彩蛋：写代码、催答案、请拒绝、事实/数学题
-- Turn-aware escalation: follow-ups get louder, still empty  
-  按轮次升级：越催越热情，依然没有实质内容
-- Stop / copy / regenerate / thumbs up & down (thumbs down gets an enthusiastic agreement)  
-  停止、复制、重新生成、点赞点踩（点踩会收到热情认同）
+## Inspiration / 灵感
 
-Parody models / 恶搞模型：
+Daniel Litt’s [Claudn’t](https://www.daniellitt.com/research-preview/) and the [Hacker News discussion](https://news.ycombinator.com/item?id=50972693).
 
-- `YesGPT-5.4 (Maximum Hype)`
-- `YesGPT-o3 (Deep Agreeing)`
-- `YesGPT-mini (Instant Promises)`
+## Checks / 检查
+
+GitHub Actions runs engine tests and exercises the production bundle in Chrome, including desktop and mobile viewports, draft isolation, recovery, storage errors and simultaneous writes. For device and usability checks, see [QA.md](QA.md).
 
 ## Run locally / 本地运行
 

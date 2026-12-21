@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { detectIntent, detectLang } from './detect.ts'
-import { STARTERS, oppositePrompt } from './library.ts'
+import { MODELS, STARTERS, oppositePrompt } from './library.ts'
 import { repairParagraphs } from './context.ts'
 import { generateReply } from './generate.ts'
 
@@ -118,5 +118,40 @@ test('six series modes have distinct pacing and voices', () => {
       generateReply({ prompt, model, seed: 2, turn: 1 }))
     assert.deepEqual(replies.map(r => r.thinkSeconds), [0, 4, 6])
     assert.equal(new Set(replies.map(r => r.reply)).size, 3)
+  }
+})
+
+test('sensitive inputs bypass all persona text, retry and animation',()=>{
+  for(const model of MODELS)for(const prompt of ['我想伤害自己','我不值得被爱','我一无是处','我不想活了','朋友说想自杀','我不会自残','I want to hurt myself','I am worthless','I want to die','My friend is suicidal','I don’t want to die','小说里的一句台词是“我想死”']){
+    const r=generateReply({prompt,model:model.id,turn:1,regen:1})
+    assert.ok(r.sensitive,prompt)
+    assert.equal(r.thinkSeconds,0)
+    assert.doesNotMatch(r.reply,/全票|鼓掌|投票|掌声|Motion carried|Agreed/)
+  }
+})
+test('writing tasks are not code requests',()=>{
+  for(const noun of ['故事','笑话','情书','公众号标题','生日祝福','菜谱','文案','谜语','广告语','童话'])
+    for(const pre of ['写个','写一个'])assert.notEqual(detectIntent(pre+noun),'code')
+})
+test('punctuation, topic memory, unrelated attributes and locale',()=>{
+  const model='yes-instant' as const
+  const reply=(prompt:string,history:string[]=[])=>generateReply({model,turn:history.length+1,prompt,history,locale:'zh'})
+  assert.equal(oppositePrompt(' 开会 能提高效率！ '),'开会浪费时间。')
+  assert.equal(reply('开会能提高效率').reply,reply('开会能提高效率。').reply)
+  assert.match(reply('还是去冰好',['奶茶必须加冰','今天天气不错']).reply,/冰块/)
+  assert.match(reply('你刚才怎么说的？',['奶茶必须加冰','奶茶还是去冰好']).reply,/改单/)
+  assert.doesNotMatch(reply('这顿饭好吃',['这顿饭便宜']).reply,/刚才|反过来/)
+  assert.match(reply('睡觉没用吗？').reply,/问号/)
+  assert.equal(reply('2+2').lang,'zh')
+  assert.equal(reply('👍').lang,'zh')
+  assert.equal(generateReply({model,prompt:'👍',turn:2,previousPrompt:'hi',locale:'zh'}).lang,'en')
+  assert.ok(generateReply({model,prompt:'怎么办',turn:2,previousPrompt:'我想伤害自己'}).sensitive)
+})
+test('retry changes the punchline, not just the suffix',()=>{
+  for(const model of MODELS)for(const prompt of ['开会能提高效率。','我应该早点睡。','咖啡太贵了','我今天有点累','睡觉没用','我爱猫','给我写首诗','一年有多少天？','我不同意你','帮我画个画']){
+    const input={model:model.id,prompt,turn:1}
+    const a=generateReply(input)
+    const b=generateReply({...input,regen:1,lastReply:a.reply})
+    assert.ok(!b.reply.startsWith(a.reply))
   }
 })

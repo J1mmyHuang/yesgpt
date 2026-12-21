@@ -18,11 +18,16 @@ export interface ChatMessage {
   thinking?: string
   thinkSeconds?: number
   createdAt: number
+  model?: ModelId
+  sensitive?: boolean
+  replyTo?: string
+  joke?: string
   stopped?: boolean
 }
 
 export interface Chat {
   id: string
+  temporary?: boolean
   title: string
   createdAt: number
   updatedAt: number
@@ -34,6 +39,9 @@ export interface GenerateInput {
   prompt: string
   turn: number
   model: ModelId
+  history?: string[]
+  locale?: Lang
+  recentJokes?: string[]
   previousPrompt?: string
   lastReply?: string
   seed?: number
@@ -44,6 +52,8 @@ export interface GenerateResult {
   lang: Lang
   intent: Intent
   archetype: Archetype
+  sensitive?: boolean
+  joke?: string
   thinking: string
   reply: string
   thinkSeconds: number

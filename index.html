@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#212121" />
     <meta name="description" content="YesGPT — the overly enthusiastic ChatGPT parody that agrees to every request and never delivers a real answer. Pure static frontend, zero API cost." />
     <meta property="og:title" content="YesGPT" />
-    <meta property="og:image" content="/og.jpg" />
+    <meta property="og:image" content="https://yesgpt.j1m.my/og.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -28,7 +28,25 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot" hidden style="margin:20vh auto;padding:24px;text-align:center;font:16px system-ui">
+        <strong>YesGPT</strong>
+        <p id="boot-message">Still loading. Check your connection and try again.</p>
+        <a href="./" id="boot-retry" style="color:inherit;text-decoration:underline">Retry</a>
+      </div>
+      <noscript>YesGPT needs JavaScript to run locally. 请启用 JavaScript。</noscript>
+    </div>
+    <script>
+      setTimeout(function () {
+        var panel = document.getElementById('boot');
+        if (!panel) return;
+        if (navigator.language.startsWith('zh')) {
+          document.getElementById('boot-message').textContent = '页面仍在加载，请检查网络后重试。';
+          document.getElementById('boot-retry').textContent = '重新加载';
+        }
+        panel.hidden = false;
+      }, 6500);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

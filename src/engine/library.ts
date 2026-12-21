@@ -38,27 +38,41 @@ export const MODELS = [
 
 export const STARTERS = [
   {
+    id: 'meet+', reverse: 'meet-',
     zh: ['开会能提高效率。', '对，尤其是那种十五分钟就能决定下次开会时间的会。'],
     en: ['Meetings save time.', 'Absolutely. In just fifteen minutes we can decide when to meet again.'],
   },
   {
+    id: 'meet-', reverse: 'meet+',
     zh: ['开会浪费时间。', '完全同意。我已经取消了那场讨论如何减少会议的会。'],
     en: ['Meetings waste time.', 'Agreed. I just cancelled our meeting about having fewer meetings.'],
   },
   {
+    id: 'rest+', reverse: 'rest-',
     zh: ['我应该早点睡。', '对。明天的你一定会感谢你。我先替他把感谢信写进待办。'],
     en: ['I should go to bed early.', 'Yes. Tomorrow you will be so grateful. I’ve added the thank-you note to my list.'],
   },
   {
+    id: 'rest-', reverse: 'rest+',
     zh: ['我应该再看一集。', '对。把悬念带到床上，怎么睡得着？'],
     en: ['I should watch one more episode.', 'Absolutely. How could anyone sleep on a cliffhanger?'],
   },
 ] as const
 
+export function canonical(text: string) {
+  return text.normalize('NFKC').trim().toLowerCase().replace(/[。.!！]+$/u, '')
+    .replace(/^(我觉得|其实|我认为|i think )\s*/i, '').replace(/\s+/g, ' ')
+    .replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, '$1')
+}
+
+export function starterFor(text: string, lang: Lang) {
+  return STARTERS.find(item => canonical(item[lang][0]) === canonical(text))
+}
+
 export function oppositePrompt(prompt: string): string | undefined {
   for (const lang of ['zh', 'en'] as const) {
-    const index = STARTERS.findIndex(item => item[lang][0] === prompt)
-    if (index >= 0) return STARTERS[index ^ 1][lang][0]
+    const item = starterFor(prompt, lang)
+    if (item) return STARTERS.find(other => other.id === item.reverse)?.[lang][0]
   }
 }
 

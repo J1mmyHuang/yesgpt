@@ -35,9 +35,13 @@ Press **Ctrl + /** (Mac **⌘ + /**) for keyboard shortcuts. **Ctrl + Shift + M*
 
 按 **Ctrl + /**（Mac 用 **⌘ + /**）查看快捷键。**Ctrl + Shift + M** 打开推理滑块，**Ctrl + Shift + D** 触发听写彩蛋。**Shift + Esc** 聚焦输入框。**Ctrl + Shift + Y**（Mac 用 **⌘ + Shift + Y**）进入或结束临时聊天。
 
-Type `/` to browse. Use ↑ ↓ to select, Tab to complete, Enter to run or Esc to dismiss. Try `/pro /fast Are you sure?`.
+On iPhone and iPad, Return inserts a line break. Tap the arrow to send or tap a slash suggestion to run it.
 
-输入 `/` 查看列表，↑ ↓ 选择，Tab 补全，Enter 执行，Esc 收起。试试 `/pro /fast 你确定吗？`。
+On desktop, press Enter to send or Shift + Enter for a new line. Type `/` to browse commands. Use ↑ ↓ to select, Tab to complete, Enter to run or Esc to dismiss. Try `/pro /fast Are you sure?`.
+
+iPhone 和 iPad 上按回车换行，点右侧箭头发送，点选斜杠命令即可执行。
+
+桌面端按 Enter 发送，Shift + Enter 换行。输入 `/` 查看命令列表，↑ ↓ 选择，Tab 补全，Enter 执行，Esc 收起。试试 `/pro /fast 你确定吗？`。
 
 - `/instant`, `/high`, `/pro`, `/5.4`, `/o3`, `/mini` — choose a model · 选择模型
 - `/fast`, `/standard` — set reply speed · 切换回复速度

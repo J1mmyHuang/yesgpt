@@ -19,17 +19,20 @@ export function Picker({anchor,slash,label,children}:{
       // Keep the trigger tappable when an active conversation pins the form
       // to the keyboard. Dock only when there is room below the trigger.
       const short=bottom-y<500||innerHeight-(viewport?.height??innerHeight)>100
-      const docked=phone&&short&&bottom-edge.bottom>=148&&!el.querySelector('.classic-list')
-      el.classList.toggle('docked',docked)
-      if(docked){
-        el.style.maxHeight=Math.max(80,bottom-y-8)+'px'
-        el.style.left=(innerWidth-el.offsetWidth)/2+'px'
-        el.style.top=bottom-el.offsetHeight+'px'
-        return
+      if(phone&&short&&bottom-edge.bottom>=120&&!el.querySelector('.classic-list')){
+        el.classList.add('docked')
+        el.style.maxHeight=(bottom-y-8)+'px'
+        const dockTop=bottom-el.offsetHeight
+        if(dockTop>=edge.bottom+6){
+          el.style.left=(innerWidth-el.offsetWidth)/2+'px'
+          el.style.top=dockTop+'px'
+          return
+        }
       }
+      el.classList.remove('docked')
       const before=edge.top-y-20,after=bottom-edge.bottom-20
       const above=before>=Math.min(el.scrollHeight,340)||before>=after
-      el.style.maxHeight=Math.max(84,Math.min(420,above?before:after))+'px'
+      el.style.maxHeight=Math.max(40,Math.min(420,above?before:after))+'px'
       el.style.left=Math.max(10,Math.min(phone?(innerWidth-el.offsetWidth)/2:edge.left,innerWidth-el.offsetWidth-10))+'px'
       const top=above?edge.top-el.offsetHeight-8:edge.bottom+8
       el.style.top=Math.max(y+6,Math.min(top,bottom-el.offsetHeight-6))+'px'
@@ -40,6 +43,9 @@ export function Picker({anchor,slash,label,children}:{
     observer.observe(el)
     observer.observe(form)
     observer.observe(button)
+    observer.observe(document.documentElement)
+    const main=button.closest('main')
+    if(main)observer.observe(main)
     window.addEventListener('resize',position)
     window.addEventListener('scroll',position,true)
     viewport?.addEventListener('resize',position)

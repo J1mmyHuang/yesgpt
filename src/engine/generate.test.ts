@@ -197,6 +197,8 @@ test('slash commands accept a prefix, options and an optional message',()=>{
   assert.deepEqual(suggestions('/T').map(([key])=>key),['temp'])
   assert.deepEqual(parseCommand('/PrO /fast  你好\n第二行'),{model:'yes-pro',fast:true,prompt:'你好\n第二行'})
   assert.equal(parseCommand('/high')?.model,'yes-high')
+  assert.deepEqual(parseCommand('/thinking'),parseCommand('/high'))
+  assert.deepEqual(parseCommand('/fast /thinking hello'),parseCommand('/fast /high hello'))
   assert.equal(parseCommand('/standard')?.fast,false)
   assert.equal(parseCommand('/temp')?.action,'temp')
   for(const text of ['/tmp/yesgpt','/pro/file','/stop now','/new folder','//fast','/fastest','text /pro'])

@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import type {PointerEvent,ReactNode} from 'react'
 import type {Lang,ModelId} from './types'
 import {MODELS} from './engine/library'
@@ -30,6 +30,16 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
   const [preview,setPreview]=useState<number|null>(null)
   const [hint,setHint]=useState(0)
   const [classic,setClassic]=useState(false)
+  const navigation=useRef<HTMLButtonElement>(null)
+  const restoreFocus=useRef(false)
+  function view(showClassic:boolean){
+    restoreFocus.current=document.activeElement===navigation.current
+    setClassic(showClassic)
+  }
+  useLayoutEffect(()=>{
+    if(restoreFocus.current)navigation.current?.focus({preventScroll:true})
+    restoreFocus.current=false
+  },[classic])
   const pointer=useRef<{id:number,start:number,moved:boolean}|null>(null)
   const motion=useRef<Animation[]>([])
   const rail=useRef<HTMLDivElement>(null)
@@ -74,13 +84,13 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
     setPreview(null)
   }
   if(classic)return <div className="classic-list">
-    <button type="button" className="models-back" onClick={()=>setClassic(false)}>‹　{zh?'模型选择':'Models'}</button>
+    <button type="button" ref={navigation} className="models-back" onClick={()=>view(false)}>‹　{zh?'模型选择':'Models'}</button>
     {children}
   </div>
   return <section className="effort">
     <div className="effort-head">
       <button type="button" className="fast" aria-pressed={fast} aria-label="Fast" title="Fast" onClick={toggle}><Bolt/></button>
-      <button type="button" className="model-family" aria-label={zh?'经典模式':'Classic modes'} onClick={()=>setClassic(true)}>
+      <button type="button" ref={navigation} className="model-family" aria-label={zh?'经典模式':'Classic modes'} onClick={()=>view(true)}>
         <strong key={label}>{label}</strong>
         <span>{selected<0&&preview===null?(zh?'经典模式':'Classic'):'6.3 Astra'}<svg viewBox="0 0 12 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="m3 2 6 6-6 6"/></svg></span>
       </button>

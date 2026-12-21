@@ -34,7 +34,8 @@ export function parseCommand(text:string) {
   let fast:boolean|undefined
   while(prompt.startsWith('/')){
     const token=prompt.split(/\s/,1)[0]
-    const name=commands.find(([key])=>key===token.slice(1).toLowerCase())?.[0]
+    const key=token.slice(1).toLowerCase()
+    const name=key==='thinking'?'high':commands.find(([item])=>item===key)?.[0]
     if(!name) break
     const rest=prompt.slice(token.length).trimStart()
     if(models[name]) model=models[name]

@@ -256,7 +256,7 @@ export default function App(){
   },[ready,regular.id])
   useEffect(()=>{
     if(!ready)return
-    const storable=Object.entries(drafts).filter(([,v])=>v?.text&&!/^\/temp(?:\s|$)/i.test(v.text))
+    const storable=Object.entries(drafts).filter(([,v])=>v?.text&&(v.literal||!/^\/temp(?:\s|$)/i.test(v.text)))
     try{sessionStorage.setItem(sessionKey,JSON.stringify(Object.fromEntries(storable)))}catch{ /* current tab keeps drafts in memory */ }
   },[drafts,ready])
   useEffect(()=>{

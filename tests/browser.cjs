@@ -560,6 +560,9 @@ async function test(){
     assert.equal(await ui.getAttribute('.effort','data-pro'),'true')
     assert.equal(await ui.innerText('#pro-note'),'不额外消耗任何额度')
     assert.equal(await range.getAttribute('aria-describedby'),'pro-note')
+    // The credit note changes the height of the picker. Let ResizeObserver
+    // anchor it before sampling the burst origin on the next rendered frame.
+    await ui.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
     const pop=await ui.locator('.pro-pop').evaluate(el=>{
       const box=el.getBoundingClientRect(),style=getComputedStyle(el)
       return {x:box.x,y:box.y,dots:el.querySelectorAll('b').length,name:style.animationName,delay:style.animationDelay}
@@ -567,7 +570,7 @@ async function test(){
     assert.equal(pop.dots,16)
     assert.equal(pop.name,'pro-flash')
     assert.equal(pop.delay,touch?'0.155s':'0s')
-    assert(Math.abs(pop.x-x(6))<1&&Math.abs(pop.y-y)<1,'burst at the Pro stop')
+    assert(Math.abs(pop.x-x(6))<1&&Math.abs(pop.y-y)<1,`burst at the Pro stop (${touch?'touch':'mouse'}): expected ${x(6)},${y}, got ${pop.x},${pop.y}`)
     const dots=ui.locator('.pro-sparks span')
     assert(await dots.count()>=12)
     const transforms=()=>dots.evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).transform))

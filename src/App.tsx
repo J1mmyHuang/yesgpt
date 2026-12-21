@@ -59,7 +59,7 @@ function Dialog({title,close,children,zh}:{title:string,close:()=>void,children:
 }
 type Run={chat:Chat,user:ChatMessage,old?:ChatMessage,model:ModelId,thinking:string,partial:string,abort:AbortController,started:number,duration:number,waited:number,skip?:()=>void}
 type Panel='search'|'shortcuts'|'about'|'clear'|'export'|'card'|'more'|'copy'|'ideas'
-type Draft={text:string,start:number,end:number}
+type Draft={text:string,start:number,end:number,literal?:boolean}
 const emptyDraft={text:'',start:0,end:0}
 const sessionKey='yesgpt-drafts-v2'
 function readDrafts():Record<string,Draft>{
@@ -136,7 +136,7 @@ export default function App(){
   const [copyText,setCopyText]=useState('')
   const [query,setQuery]=useState('')
   const [notice,setNotice]=useState('')
-  const [undo,setUndo]=useState<(Chat & {draft?:Draft})>()
+  const [undo,setUndo]=useState<(Chat & {draft?:Draft,wasPinned:boolean})>()
   const [fallback,setFallback]=useState(()=>fresh(loadModel()))
   const [blanks,setBlanks]=useState<Chat[]>(()=>Object.entries(readDrafts()).filter(([,d])=>d?.text).map(([id])=>({...fresh(loadModel()),id})))
   // Temporary content has no entry in the normal chat or draft collections.
@@ -174,12 +174,13 @@ export default function App(){
     ?counterFor(messages.at(-2)?.content??''):undefined
   const visible=list.filter(c=>!query.trim()||[c.title,...c.messages.map(m=>m.content)].some(t=>t.toLowerCase().includes(query.trim().toLowerCase())))
   const title=(chat:Chat)=>chat.title||(zh?'草稿':'Draft')
-  function setDraft(text:string,start=text.length,end=start){
+  function setDraft(text:string,start=text.length,end=start,literal=draft.literal&&text.startsWith('/')){
+    const next={text,start,end,literal}
     if(active.temporary){
-      if(privateId.current===id)setPrivateDraft({text,start,end})
+      if(privateId.current===id)setPrivateDraft(next)
       return
     }
-    setDrafts(d=>({...d,[id]:{text,start,end}}))
+    setDrafts(d=>({...d,[id]:next}))
   }
   function toggleSide(on:boolean){
     if(!small){
@@ -324,7 +325,7 @@ export default function App(){
       modelWidth=button.offsetWidth
       // Measure the single row first so deleting text can collapse the controls again.
       form.classList.remove('expanded')
-      area.style.height='auto'
+      area.style.removeProperty('height')
       if(!area.value)return
       if(wideEditor){
         form.classList.add('expanded')
@@ -473,7 +474,7 @@ export default function App(){
       setLive(undefined)
     }
     if(pins.includes(chat.id))updatePins(pins.filter(pin=>pin!==chat.id))
-    setUndo({...chat,draft:drafts[chat.id]})
+    setUndo({...chat,draft:drafts[chat.id],wasPinned:pins.includes(chat.id)})
     setDrafts(d=>{const next={...d};delete next[chat.id];return next})
     setPanel(undefined)
     setBlanks(prev=>prev.filter(c=>c.id!==chat.id))
@@ -486,7 +487,8 @@ export default function App(){
   }
   function restore(){
     if(!undo)return
-    const {draft:previousDraft,...restored}=undo
+    const {draft:previousDraft,wasPinned,...restored}=undo
+    if(wasPinned&&!pins.includes(restored.id))updatePins([restored.id,...pins])
     if(previousDraft)setDrafts(d=>({...d,[undo.id]:previousDraft}))
     if(!undo.messages.length)setBlanks(prev=>[restored,...prev])
     else {setBlanks(prev=>[restored,...prev]);void persist(restored,[],'restore')?.then(()=>setBlanks(prev=>prev.filter(c=>c.id!==restored.id)))}
@@ -564,7 +566,7 @@ export default function App(){
     setMenu(false)
     setNotice(zh?name+'目前不可用，未来也不会可用。':name+' is unavailable now and will remain unavailable.')
   }
-  const choices=typing&&!dismissed&&!menu&&!panel&&!hideSide?suggestions(draft.text):[]
+  const choices=typing&&!draft.literal&&!dismissed&&!menu&&!panel&&!hideSide?suggestions(draft.text):[]
   const index=Math.min(highlight,choices.length-1)
   const showCommands=index>=0
   useLayoutEffect(()=>{
@@ -624,7 +626,7 @@ export default function App(){
   }
   function submit(text=draft.text){
     setMenu(false)
-    const cmd=dismissed?undefined:parseCommand(text)
+    const cmd=dismissed||draft.literal?undefined:parseCommand(text)
     if(!cmd){void send(text);return}
     if(cmd.prompt&&run.current)return
     if(cmd.model)setModel(cmd.model)
@@ -696,7 +698,10 @@ export default function App(){
       </div>
       <div className="sidebar-foot">
         <button className="ghost settings" onClick={()=>setPanel('about')}><Mark size={28}/>{names.about}</button>
-        <a className="ghost" href="https://github.com/J1mmyHuang/yesgpt" target="_blank" rel="noreferrer">{zh?'源码':'Source'}</a>
+        <a className="ghost source" href="https://github.com/J1mmyHuang/yesgpt" target="_blank" rel="noreferrer"
+          aria-label={zh?'源码':'Source'} title="GitHub">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>
+        </a>
       </div>
     </aside>
     {hideSide&&<button className="scrim" tabIndex={-1} onClick={()=>toggleSide(false)} aria-label={zh?'关闭侧栏':'Dismiss sidebar'}/>}
@@ -751,7 +756,11 @@ export default function App(){
                 </div>}
                 {human&&!m.sensitive&&<div className="prompt-tools">
                   <button type="button" title={zh?'复制':'Copy'} aria-label={zh?'复制问题':'Copy prompt'} onClick={()=>copy(m)}>{copied===m.id?'✓':<CopyIcon/>}</button>
-                  {!draft.text&&!isBusy&&<button type="button" title={zh?'重新编辑':'Edit as new prompt'} aria-label={zh?'重新编辑':'Edit as new prompt'} onClick={()=>{changeText(m.content);input.current?.focus()}}><EditIcon/></button>}
+                  {!draft.text&&!isBusy&&<button type="button" title={zh?'重新编辑':'Edit as new prompt'} aria-label={zh?'重新编辑':'Edit as new prompt'} onClick={()=>{
+                    // An earlier message can contain a slash command sent as plain text.
+                    setDraft(m.content,m.content.length,m.content.length,m.content.startsWith('/'))
+                    input.current?.focus()
+                  }}><EditIcon/></button>}
                 </div>}
                 {human&&last&&!isBusy&&<button className="ghost" onClick={()=>send(m.content,true)}>{zh?'继续回复':'Resume reply'}</button>}
               </div>

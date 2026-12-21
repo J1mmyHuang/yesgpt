@@ -116,7 +116,7 @@ test('six series modes have distinct pacing and voices', () => {
   for (const prompt of ['hello', '今天好吗', STARTERS[0].zh[0]]) {
     const replies = (['yes-instant', 'yes-thinking', 'yes-pro'] as const).map(model =>
       generateReply({ prompt, model, seed: 2, turn: 1 }))
-    assert.deepEqual(replies.map(r => r.thinkSeconds), [0, 4, 6])
+    assert.deepEqual(replies.map(r => r.thinkSeconds), [0, 6, 10])
     assert.equal(new Set(replies.map(r => r.reply)).size, 3)
   }
 })
@@ -181,4 +181,23 @@ test('side remarks leave short answers and adjacent turns alone',()=>{
   for(const prompt of ['再短一点','我觉得自己很难过','写一个故事','我觉得开会能提高效率。','你确定吗，直接回答','不要加括号','不要加免责声明','我觉得奶茶要加冰']){
     assert.doesNotMatch(generateReply({...opts,prompt}).reply,/\n\n（/)
   }
+})
+
+test('standard pacing separates Thinking and Pro',()=>{
+  for(let seed=0;seed<40;seed++){
+    const opts={prompt:'hello',turn:1,seed}
+    const t=generateReply({...opts,model:'yes-thinking'}).thinkSeconds
+    const p=generateReply({...opts,model:'yes-pro'}).thinkSeconds
+    assert.ok(t>=4&&t<=6&&p>=8&&p<=12)
+  }
+})
+
+import { parseCommand, suggestions } from '../commands.ts'
+test('slash commands accept a prefix, options and an optional message',()=>{
+  assert.deepEqual(suggestions('/T').map(([key])=>key),['thinking','temp'])
+  assert.deepEqual(parseCommand('/PrO /fast  你好\n第二行'),{model:'yes-pro',fast:true,prompt:'你好\n第二行'})
+  assert.equal(parseCommand('/standard')?.fast,false)
+  assert.equal(parseCommand('/temp')?.action,'temp')
+  for(const text of ['/tmp/yesgpt','/pro/file','/stop now','/new folder','//fast','/fastest','text /pro'])
+    assert.equal(parseCommand(text),undefined)
 })

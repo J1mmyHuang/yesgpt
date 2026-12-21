@@ -1,26 +1,53 @@
-# YesGPT
+<h1 align="center">YesGPT</h1>
 
-**You’re right. Changed your mind? Even better.**<br>
-**你说得对。你刚才说反了？那你现在说得更对。**
+<p align="center">
+  <strong>You’re right. Changed your mind? Even better.</strong><br>
+  你说得对。你刚才说反了？那你现在说得更对。
+</p>
 
-[Try YesGPT · 打开网页](https://yesgpt.j1m.my/) · [How to play · 玩法](#play) · [Disclaimer · 与我无关](#disclaimer) · [Run locally · 本地运行](#development)
+<p align="center">
+  <a href="#english"><img alt="English" src="./docs/badges/english.svg"></a>
+  <a href="#zh-cn"><img alt="简体中文" src="./docs/badges/zh-cn.svg"></a>
+  <br>
+  <a href="https://github.com/J1mmyHuang/yesgpt/actions/workflows/check.yml"><img alt="Check YesGPT on main" src="https://github.com/J1mmyHuang/yesgpt/actions/workflows/check.yml/badge.svg?branch=main&amp;event=push"></a>
+  <a href="https://yesgpt.j1m.my/"><img alt="Live yesgpt.j1m.my" src="./docs/badges/demo.svg"></a>
+  <a href="./LICENSE"><img alt="License AGPL-3.0" src="./docs/badges/license.svg"></a>
+  <br>
+  <a href="./package.json"><img alt="React 19" src="./docs/badges/react.svg"></a>
+  <a href="./package.json"><img alt="TypeScript 7" src="./docs/badges/typescript.svg"></a>
+  <a href="./package.json"><img alt="Vite 8" src="./docs/badges/vite.svg"></a>
+  <a href="#development"><img alt="Node.js 24" src="./docs/badges/node.svg"></a>
+</p>
 
-YesGPT is a bilingual parody of an overly agreeable chatbot. It builds replies in your browser from hand-written jokes and a few rules. No sign-in, API key or model download required.
-
-YesGPT 是一款中英双语的聊天戏仿网页，专门拿 AI 的过度迎合开玩笑。回复由浏览器里的规则和预写段子拼成。打开就能玩，连专家组都在本地。
-
-> **你**　开会能提高效率。<br>
-> **YesGPT**　对，尤其是那种十五分钟就能决定下次开会时间的会。<br>
-> **你**　开会浪费时间。<br>
-> **YesGPT**　完全同意。我已经取消了那场讨论如何减少会议的会。
+<p align="center">
+  <strong><a href="https://yesgpt.j1m.my/">Try YesGPT · 打开网页</a></strong>
+  · <a href="#play">Play · 玩法</a>
+  · <a href="#keys">Shortcuts · 快捷键</a>
+  · <a href="#privacy">Privacy · 隐私</a>
+  · <a href="#disclaimer">Disclaimer · 与我无关</a>
+  · <a href="#development">Setup · 部署</a>
+</p>
 
 <a id="play"></a>
 
 ## Try both sides · 亲自改一次口
 
-1. Send **Meetings save time.** or **开会能提高效率。**
+<a id="english"></a>
+
+**English** · YesGPT is a bilingual parody of an overly agreeable chatbot. It builds replies in your browser from hand-written jokes and a few rules. No sign-in, API key or model download required.
+
+1. Send **Meetings save time.**
 2. When the opposite view appears in the empty composer, press **Space** or tap the keycap to fill it in. Type anything else to write your own reply.
 3. Send it, then ask **What did you say a minute ago?**
+
+<a id="zh-cn"></a>
+
+**简体中文** · YesGPT 是一款中英双语的聊天戏仿网页，专门拿 AI 的过度迎合开玩笑。回复由浏览器里的规则和预写段子拼成。打开就能玩，连专家组都在本地。
+
+> **你**　开会能提高效率。<br>
+> **YesGPT**　对，尤其是那种十五分钟就能决定下次开会时间的会。<br>
+> **你**　开会浪费时间。<br>
+> **YesGPT**　完全同意。我已经取消了那场讨论如何减少会议的会。
 
 先发「开会能提高效率。」等输入框出现灰色候选，按**空格**或点一下「空格」键帽填入。你也可以直接打字。发出相反的观点后，再追问一句「你刚才怎么说的？」
 
@@ -39,6 +66,8 @@ The timer is part of the joke. Pro uses no extra credits. Reduced motion skips t
 - **⚡ Fast** shortens the pause. The reset arrow restores Instant at standard speed. 闪电加速，右上角重置为标准速度的 Instant。
 - **6.3 Astra → Legacy models / 旧版模型** opens 5.4, o3 and mini. All six modes are fictional. 点中间的模型名进入旧版菜单，六种模式均为虚构。
 - **Settings & privacy / 设置与隐私** lets you choose a theme, warmer background, accent color and language. 界面按浏览器偏好顺序选择中文或英文，默认英文，手动设置优先。
+
+<a id="keys"></a>
 
 ### Keyboard · 键盘和斜杠命令
 
@@ -64,6 +93,8 @@ Type `/` to browse commands. On desktop, use ↑ ↓ to select, Tab to complete,
 | `/new` · `/temp` | Start a regular / temporary chat · 新建普通 / 临时聊天 |
 
 Text after `/temp` opens as a temporary draft. `/temp` 后面的文字会带入临时聊天，等你亲自发送。
+
+<a id="privacy"></a>
 
 ## Privacy · 聊天记录去哪了
 

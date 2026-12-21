@@ -121,9 +121,15 @@ export default function App(){
     setDrafts(d=>({...d,[id]:{text,start,end}}))
   }
   function toggleSide(on:boolean){
-    setSidebar(on)
-    if(!small)save('sidebar',on?'1':'0')
-    if(small)requestAnimationFrame(()=>{(on?closeSide:openSide).current?.focus()})
+    if(!small){
+      setSidebar(on)
+      save('sidebar',on?'1':'0')
+      return
+    }
+    // Focus the newly mounted toggle before the next input event.
+    flushSync(()=>setSidebar(on))
+    const target=on?closeSide:openSide
+    target.current?.focus({preventScroll:true})
   }
   function endTemporary(){
     if(!privateId.current)return

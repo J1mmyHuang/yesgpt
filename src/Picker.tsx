@@ -16,7 +16,10 @@ export function Picker({anchor,slash,label,children}:{
       const y=viewport?.offsetTop??0
       const bottom=y+(viewport?.height??innerHeight)
       const phone=!slash&&innerWidth<=600
-      const docked=phone&&(bottom-y<500||innerHeight-(viewport?.height??innerHeight)>100)
+      // Keep the trigger tappable when an active conversation pins the form
+      // to the keyboard. Dock only when there is room below the trigger.
+      const short=bottom-y<500||innerHeight-(viewport?.height??innerHeight)>100
+      const docked=phone&&short&&bottom-edge.bottom>=148&&!el.querySelector('.classic-list')
       el.classList.toggle('docked',docked)
       if(docked){
         el.style.maxHeight=Math.max(80,bottom-y-8)+'px'
@@ -36,6 +39,7 @@ export function Picker({anchor,slash,label,children}:{
     const observer=new ResizeObserver(position)
     observer.observe(el)
     observer.observe(form)
+    observer.observe(button)
     window.addEventListener('resize',position)
     window.addEventListener('scroll',position,true)
     viewport?.addEventListener('resize',position)

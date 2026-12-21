@@ -12,6 +12,9 @@ const levels=[
   {en:'Pro',zh:'Pro',model:'yes-pro'},
 ] as const
 const last=levels.length-1
+// The range exposes only real values to screen readers and native steppers.
+// The rail handles the six visual targets separately for direct manipulation.
+const stops=levels.flatMap((level,i)=>level.model?[i]:[])
 
 export function Bolt(){
   return <svg className="bolt" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
@@ -33,6 +36,7 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
   const position=preview??Math.max(selected,0)
   const index=Math.round(position)
   const level=levels[index]
+  const nativeIndex=Math.max(0,stops.indexOf(selected))
   const label=selected<0&&preview===null?MODELS.find(m=>m.id===model)?.name:level[lang]
   useEffect(()=>{
     if(!hint)return
@@ -69,14 +73,6 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
     pointer.current=null
     setPreview(null)
   }
-  function keyStep(key:string){
-    // Arrow keys move directly between the three selectable stops.
-    if(key==='Home')return 0
-    if(key==='End')return last
-    if(key==='ArrowRight'||key==='ArrowUp')return selected<2?2:last
-    if(key==='ArrowLeft'||key==='ArrowDown')return selected>2?2:0
-  }
-
   if(classic)return <div className="classic-list">
     <button type="button" className="models-back" onClick={()=>setClassic(false)}>‹　{zh?'模型选择':'Models'}</button>
     {children}
@@ -105,7 +101,7 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
         </div>
         <div className="effort-marks" ref={rail}>{levels.map((l,i)=><i key={l.en} style={{left:i/last*100+'%'}}/>)}</div>
       </div>
-      <input type="range" min={0} max={last} step={1} value={index}
+      <input type="range" min={0} max={stops.length-1} step={1} value={nativeIndex}
         aria-label={zh?'模型与推理强度':'Model and effort'} aria-valuetext={label}
         onPointerDown={e=>{
           if(!e.isPrimary||e.button!==0)return
@@ -131,11 +127,13 @@ export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
         }}
         onLostPointerCapture={e=>{if(pointer.current?.id===e.pointerId)cancel()}} onPointerCancel={cancel}
         onKeyDown={e=>{
-          const n=keyStep(e.key)
-          if(n!==undefined){e.preventDefault();commit(n)}
           if(e.key==='Enter')e.preventDefault()
+          if(e.key==='Home'||e.key==='End'){
+            e.preventDefault()
+            commit(e.key==='Home'?0:last)
+          }
         }}
-        onChange={e=>{if(pointer.current===null)commit(e.currentTarget.valueAsNumber)}}/>
+        onChange={e=>{if(pointer.current===null)commit(stops[e.currentTarget.valueAsNumber])}}/>
     </div>
     <div className="effort-status" role="status">
       {hint?<span key={hint} className="effort-toast">{zh?'你选这个 effort 也没用':'That effort won’t change my mind.'}</span>

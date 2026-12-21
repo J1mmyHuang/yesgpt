@@ -82,6 +82,8 @@ async function test(){
    await p.fill('input[type=search]','temp-private')
    assert.equal(await p.locator('.chat-item-main').count(),0)
    await p.fill('input[type=search]','')
+   assert.equal(await p.inputValue('input[type=search]'),'')
+   await p.locator('.chat-item-main').filter({hasText:'第二条'}).waitFor()
    await p.click('.settings')
    await p.getByText('导出聊天',{exact:true}).click()
    const [exportFile]=await Promise.all([p.waitForEvent('download'),p.click('dialog .solid')])
@@ -316,6 +318,15 @@ async function test(){
     await expectModel('High')
     await range.press('Home')
     await expectModel('Instant')
+    // Native accessibility increments can dispatch input without keydown.
+    for(const [delta,name] of [[1,'High'],[1,'Pro'],[-1,'High'],[-1,'Instant']]){
+      await range.evaluate((input,d)=>{
+        const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set
+        setter.call(input,input.valueAsNumber+d)
+        input.dispatchEvent(new Event('input',{bubbles:true}))
+      },delta)
+      await expectModel(name)
+    }
     await range.press('End')
     await expectModel('Pro')
     await ui.keyboard.press('Escape')
@@ -329,6 +340,23 @@ async function test(){
     await ui.click('.effort-reset')
     await expectModel('Instant')
     assert.equal(await ui.getAttribute('.fast','aria-pressed'),'false')
+    if(touch){
+      await ui.tap('.model-btn')
+      await ask(ui,'hello')
+      for(const [width,height] of [[390,430],[320,260]]){
+        await ui.setViewportSize({width,height})
+        await ui.waitForTimeout(250)
+        const toggle=ui.locator('.model-btn')
+        await toggle.tap()
+        await ui.waitForSelector('#models')
+        await ui.waitForTimeout(220)
+        const a=await toggle.boundingBox(),b=await ui.locator('#models').boundingBox()
+        assert(b.y+b.height<=a.y||b.y>=a.y+a.height,'trigger available during chat')
+        await ui.touchscreen.tap(a.x+a.width/2,a.y+a.height/2)
+        await ui.waitForSelector('#models',{state:'detached'})
+        await expectModel('Instant')
+      }
+    }
     await sc.close()
   }
 

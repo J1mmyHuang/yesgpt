@@ -263,9 +263,12 @@ export default function App(){
     follow.current=true
     setAway(false)
   }
+  // The live turn already includes its prompt. Saving the prompt can refresh
+  // the history before the browser delivers a user's pending scroll event.
+  const visibleTurn=current??messages
   useLayoutEffect(()=>{
     if(follow.current)bottom()
-  },[messages,current,id,ready])
+  },[visibleTurn,id,ready])
   useEffect(()=>{
     if(!run.current)return
     const job=run.current

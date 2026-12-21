@@ -370,6 +370,10 @@ async function test(){
   await p.fill('textarea','Long line\n'.repeat(65))
   await p.press('textarea','Enter')
   await p.waitForSelector('.stop')
+  await p.waitForFunction(()=>{
+    const thread=document.querySelector('.thread')
+    return thread.scrollTop>100&&thread.scrollHeight-thread.scrollTop-thread.clientHeight<4
+  })
   await p.evaluate(()=>document.querySelector('.thread').scrollTop=0)
   await p.waitForSelector('.jump')
   await p.waitForTimeout(1900)

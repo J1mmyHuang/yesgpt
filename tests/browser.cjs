@@ -265,6 +265,7 @@ async function test(){
   await keys.waitForSelector('.search input:focus')
   await keys.keyboard.press('Control+Shift+s')
   await keys.waitForSelector('.sidebar-open',{state:'detached'})
+  assert(await area.evaluate(t=>document.activeElement===t))
   await keys.keyboard.press('Control+Shift+o')
   await keys.waitForFunction(()=>document.querySelector('.composer textarea').value==='')
   await keys.keyboard.press('/')

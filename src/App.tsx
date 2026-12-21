@@ -148,6 +148,7 @@ export default function App(){
   }
   function toggleSide(on:boolean){
     if(!small){
+      if(!on&&document.activeElement?.closest('.sidebar'))input.current?.focus({preventScroll:true})
       setSidebar(on)
       save('sidebar',on?'1':'0')
       return
@@ -514,7 +515,7 @@ export default function App(){
     if(showCommands)document.getElementById('cmd-'+index)?.scrollIntoView({block:'nearest'})
   },[index,showCommands,draft.text])
   useEffect(()=>{
-    function focusSlash(event:KeyboardEvent){
+    function handleShortcut(event:KeyboardEvent){
       if(!ready||event.isComposing||event.keyCode===229||event.defaultPrevented||event.altKey||panel)return
       const key=event.key.toLowerCase()
       const modKey=event.metaKey!==event.ctrlKey
@@ -523,7 +524,6 @@ export default function App(){
       if(action&&['help','o','search','s','m','d','y','focus'].includes(action)){
         if((action==='d'||action==='m')&&!event.ctrlKey)return
         if(hideSide&&action!=='s'&&action!=='search')return
-        if((event.target as HTMLElement).closest('input[type=search]')&&action!=='s'&&action!=='search')return
         event.preventDefault()
         if(event.repeat)return
         if(action!=='m')setMenu(false)
@@ -536,7 +536,7 @@ export default function App(){
           case 's': toggleSide(!sidebar); break
           case 'search':
             toggleSide(true)
-            requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('.search input')?.focus())
+            requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('.sidebar-open .search input')?.focus())
             break
           case 'm':
             setMenu(!menu)
@@ -553,8 +553,8 @@ export default function App(){
       input.current.focus()
       changeText('/')
     }
-    document.addEventListener('keydown',focusSlash)
-    return ()=>document.removeEventListener('keydown',focusSlash)
+    document.addEventListener('keydown',handleShortcut)
+    return ()=>document.removeEventListener('keydown',handleShortcut)
   })
   function changeText(value:string,start=value.length,end=start){
     setMenu(false)

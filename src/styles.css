@@ -430,6 +430,7 @@ svg { stroke-linecap:round; stroke-linejoin:round; }
 [data-theme=dark] { color-scheme:dark; }
 [data-theme=light] { color-scheme:light; }
 .toast { display:flex; gap:16px; align-items:center; width:max-content; max-width:90%; font-size:14px; }
+.toast:not(:has(button)) { pointer-events:none; }
 .toast + .toast { bottom:158px; }
 .toast button { background:none; padding:6px; border:0; text-decoration:underline; }
 .model-menu summary { padding:11px 12px; color:var(--muted); cursor:pointer; font-size:14px; }

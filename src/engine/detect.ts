@@ -21,8 +21,8 @@ function hasAny(text: string, needles: string[]): boolean {
 
 const REFUSE = [
   '拒绝',
-  '说不',
-  '不同意',
+  '说不可以',
+  '请不同意我',
   '不要答应',
   'refuse',
   'say no',
@@ -53,8 +53,6 @@ const IMPATIENT = [
 
 const CODE = [
   '代码',
-  '写个',
-  '写一个',
   '脚本',
   '编程',
   '函数',

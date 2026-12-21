@@ -1,11 +1,11 @@
 import type { Archetype, Lang, ModelId } from '../types'
 
 export const MODELS = [
-  { id: 'yes-instant' as const, name: 'YesGPT 6.3 Instant', tag: 'Instant',
+  { id: 'yes-instant' as const, name: 'YesGPT 6.3 Astra Instant', tag: 'Instant',
     blurb: { zh: '话音未落，已经点头。', en: 'Agrees before you finish.' } },
-  { id: 'yes-high' as const, name: 'YesGPT 6.3 High', tag: 'High',
+  { id: 'yes-high' as const, name: 'YesGPT 6.3 Astra High', tag: 'High',
     blurb: { zh: '从正反两面论证你是对的。', en: 'Checks both sides. Takes yours.' } },
-  { id: 'yes-pro' as const, name: 'YesGPT 6.3 Pro', tag: 'Pro',
+  { id: 'yes-pro' as const, name: 'YesGPT 6.3 Astra Pro', tag: 'Pro',
     blurb: { zh: '召集专家组，一致通过。', en: 'A unanimous panel of experts.' } },
   {
     id: 'yesgpt-5.4' as const,

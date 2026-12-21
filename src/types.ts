@@ -1,6 +1,6 @@
 export type Theme = 'light' | 'dark'
 export type Lang = 'zh' | 'en'
-export type ModelId = 'yes-instant' | 'yes-thinking' | 'yes-pro' | 'yesgpt-5.4' | 'yesgpt-o3' | 'yesgpt-mini'
+export type ModelId = 'yes-instant' | 'yes-high' | 'yes-pro' | 'yesgpt-5.4' | 'yesgpt-o3' | 'yesgpt-mini'
 export type Role = 'user' | 'assistant'
 export type Intent = 'refuse' | 'impatient' | 'code' | 'facts' | 'default'
 export type Archetype = 'masterplan' | 'stall' | 'throwback' | 'hype'

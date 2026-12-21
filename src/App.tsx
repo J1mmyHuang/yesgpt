@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
+import { Bolt, ModelSlider } from './ModelSlider'
 import { Picker } from './Picker'
 import { LiveThought } from './LiveThought'
 import { suggestions, parseCommand } from './commands'
@@ -308,7 +309,7 @@ export default function App(){
     const safe=!!support(prompt,lang)
     const user:ChatMessage=retry?{...base.at(-1)!}:{role:'user',id:uid(),createdAt:Date.now(),content:prompt,sensitive:safe}
     if(user?.role!=='user')return
-    const chosenModel=old?.model??selectedModel
+    const chosenModel=MODELS.find(m=>m.id===old?.model)?.id??selectedModel
     const history=(retry?base.slice(0,-1):base).filter(m=>m.role==='user').map(m=>m.content)
     const result=generateReply({prompt,model:chosenModel,turn:history.length+1,previousPrompt:history.at(-1),
       history,lastReply:old?.content??latest?.content,locale:lang,
@@ -447,11 +448,13 @@ export default function App(){
     return ()=>document.removeEventListener('keydown',focusSlash)
   })
   function changeText(value:string,start=value.length,end=start){
+    setMenu(false)
     dismiss(false)
     setHighlight(0)
     setDraft(value,start,end)
   }
   function submit(text=draft.text){
+    setMenu(false)
     const cmd=dismissed?undefined:parseCommand(text)
     if(!cmd){void send(text);return}
     if(cmd.prompt&&run.current)return
@@ -595,22 +598,17 @@ export default function App(){
               onClick={()=>submit('/'+key)}><strong>/{key}</strong><span>{zh?cn:en}</span></button>)}
           </Picker>}
           <button type="button" className="icon-btn ideas" aria-label={names.ideas} disabled={!!draft.text} onClick={()=>setPanel('ideas')}><PlusIcon/></button>
-          <div className="model-wrap" onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setMenu(false)}}>
-            <button type="button" className="model-btn" aria-label={(zh?'选择模型，':'Choose model, ')+modeLabel} aria-controls={menu?'models':undefined} ref={modelBtn} onClick={()=>setMenu(!menu)} aria-expanded={menu}>
-              <span className="model-tag">{modeLabel}</span><ChevronIcon/>
+          <div className="model-wrap" onMouseDown={e=>{if(document.activeElement===input.current&&small)e.preventDefault()}} onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setMenu(false)}}>
+            <button type="button" className="model-btn" aria-label={(zh?'选择模型，':'Choose model, ')+modeLabel+(fast?', Fast':'')} aria-controls={menu?'models':undefined} ref={modelBtn} onClick={()=>setMenu(!menu)} aria-expanded={menu}>
+              {fast&&<Bolt/>}<span className="model-tag">{modeLabel}</span><ChevronIcon/>
             </button>
             {menu&&<Picker anchor={modelBtn} label={zh?'选择模型':'Choose model'}>
-              {isBusy&&<div className="sidebar-label">{zh?'下条消息生效':'Applies next turn'}</div>}
-              {MODELS.slice(0,3).map(option)}
-              <details open={model.startsWith('yesgpt-')}><summary>{zh?'经典模式':'Classic modes'}</summary>{MODELS.slice(3).map(option)}</details>
+              <ModelSlider lang={lang} model={model} fast={fast} busy={isBusy}
+                choose={setModel} toggle={()=>setFast(v=>!v)}>
+                {MODELS.filter(m=>m.id.startsWith('yesgpt-')).map(option)}
+              </ModelSlider>
             </Picker>}
           </div>
-          <button type="button" className="fast" aria-pressed={fast} title={zh?'快速回复':'Faster replies'}
-            onClick={()=>{setFast(!fast);if(live)setNotice(zh?'下条消息生效':'Applies next turn')}}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill={fast?'currentColor':'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
-              <path d="M14 2 4 14h7l-1 8 10-12h-7z"/>
-            </svg>Fast
-          </button>
           {current?<button type="button" className="send stop" aria-label={zh?'停止':'Stop'} onClick={()=>{if(run.current)finish(run.current,true)}}><StopIcon/></button>:
           <button type="submit" className="send" aria-label={zh?'发送':'Send'} disabled={!draft.text.trim()||isBusy}><SendIcon/></button>}
         </form>

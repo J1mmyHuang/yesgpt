@@ -21,7 +21,7 @@ const ARCHETYPE_ORDER: Archetype[] = ['hype', 'masterplan', 'stall', 'throwback'
 
 function thinkSecondsFor(model: GenerateInput['model'], seed: number): number {
   if (model === 'yes-instant') return 0
-  if (model === 'yes-thinking') return 4 + seed % 3
+  if (model === 'yes-high') return 4 + seed % 3
   if (model === 'yes-pro') return 8 + seed % 5
   if (model === 'yesgpt-mini') return 1 + (seed % 2)
   if (model === 'yesgpt-o3') return 5 + (seed % 4)
@@ -82,7 +82,7 @@ export function generateReply(input: GenerateInput): GenerateResult {
   const enTask = ['On it. I just scheduled “immediately”.','Yes. I’ve already sent future me a congratulations card.','Done naming the file. Final-final.']
   const core = intent==='default' && !starter && !context ? (zh?zhTask:enTask)[seed%3] : point
   if (input.model === 'yes-instant') reply = core
-  else if (input.model === 'yes-thinking') {
+  else if (input.model === 'yes-high') {
     const intro = zh ? ['我试着站在反方想了一下。反方也在点头。','有一个疑点。你怎么又比我先想到了？','我把利弊列了两栏。两栏最后都签了你的名字。'] :
       ['The opposition has switched sides.','One question remains. How did you think of this first?','Both columns of my analysis voted for you.']
     reply = monday && context ? core : intro[seed%3]+'\n\n'+core

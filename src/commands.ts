@@ -2,7 +2,7 @@ import type { ModelId } from './types'
 
 export const commands = [
   ['instant','立即赞同','Instant'],
-  ['thinking','让反方想想','Thinking'],
+  ['high','让反方想想','High'],
   ['pro','召开专家会议','Pro'],
   ['fast','开启快速回复','Enable Fast'],
   ['standard','恢复标准速度','Standard speed'],
@@ -17,7 +17,7 @@ export const commands = [
 
 type Command = typeof commands[number][0]
 const models: Partial<Record<Command,ModelId>> = {
-  instant:'yes-instant',thinking:'yes-thinking',pro:'yes-pro',
+  instant:'yes-instant',high:'yes-high',pro:'yes-pro',
   '5.4':'yesgpt-5.4',o3:'yesgpt-o3',mini:'yesgpt-mini',
 }
 

@@ -15,10 +15,19 @@ export function Picker({anchor,slash,label,children}:{
       const edge=slash?form.getBoundingClientRect():box
       const y=viewport?.offsetTop??0
       const bottom=y+(viewport?.height??innerHeight)
+      const phone=!slash&&innerWidth<=600
+      const docked=phone&&(bottom-y<500||innerHeight-(viewport?.height??innerHeight)>100)
+      el.classList.toggle('docked',docked)
+      if(docked){
+        el.style.maxHeight=Math.max(80,bottom-y-8)+'px'
+        el.style.left=(innerWidth-el.offsetWidth)/2+'px'
+        el.style.top=bottom-el.offsetHeight+'px'
+        return
+      }
       const before=edge.top-y-20,after=bottom-edge.bottom-20
       const above=before>=Math.min(el.scrollHeight,340)||before>=after
       el.style.maxHeight=Math.max(84,Math.min(420,above?before:after))+'px'
-      el.style.left=Math.max(10,Math.min(edge.left,innerWidth-el.offsetWidth-10))+'px'
+      el.style.left=Math.max(10,Math.min(phone?(innerWidth-el.offsetWidth)/2:edge.left,innerWidth-el.offsetWidth-10))+'px'
       const top=above?edge.top-el.offsetHeight-8:edge.bottom+8
       el.style.top=Math.max(y+6,Math.min(top,bottom-el.offsetHeight-6))+'px'
     }

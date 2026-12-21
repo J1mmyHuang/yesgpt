@@ -1,0 +1,145 @@
+import {useEffect,useRef,useState} from 'react'
+import type {PointerEvent,ReactNode} from 'react'
+import type {Lang,ModelId} from './types'
+import {MODELS} from './engine/library'
+
+const levels=[
+  {en:'Instant',zh:'即时',model:'yes-instant'},
+  {en:'Medium',zh:'中',model:null},
+  {en:'High',zh:'高',model:'yes-high'},
+  {en:'xHigh',zh:'超高',model:null},
+  {en:'Max',zh:'最高',model:null},
+  {en:'Pro',zh:'Pro',model:'yes-pro'},
+] as const
+const last=levels.length-1
+
+export function Bolt(){
+  return <svg className="bolt" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+    <path d="M14 2 4 14h7l-1 8 10-12h-7z"/>
+  </svg>
+}
+
+export function ModelSlider({model,lang,fast,busy,choose,toggle,children}:{
+  model:ModelId,lang:Lang,fast:boolean,busy:boolean,choose:(model:ModelId)=>void,toggle:()=>void,children:ReactNode
+}){
+  const zh=lang==='zh'
+  const selected=levels.findIndex(level=>level.model===model)
+  const [preview,setPreview]=useState<number|null>(null)
+  const [hint,setHint]=useState(0)
+  const [classic,setClassic]=useState(false)
+  const pointer=useRef<{id:number,start:number,moved:boolean}|null>(null)
+  const motion=useRef<Animation[]>([])
+  const rail=useRef<HTMLDivElement>(null)
+  const position=preview??Math.max(selected,0)
+  const index=Math.round(position)
+  const level=levels[index]
+  const label=selected<0&&preview===null?MODELS.find(m=>m.id===model)?.name:level[lang]
+  useEffect(()=>{
+    if(!hint)return
+    const timer=setTimeout(()=>setHint(0),2300)
+    return ()=>clearTimeout(timer)
+  },[hint])
+  function stopMotion(){
+    motion.current.forEach(animation=>animation.cancel())
+    motion.current=[]
+  }
+  function commit(n:number,tap=false){
+    stopMotion()
+    setPreview(null)
+    const requested=levels[n].model
+    // Medium is equidistant from Instant and High. Prefer the approach side.
+    const nearest=n===1&&selected<=0?'yes-instant':n===4?'yes-pro':'yes-high'
+    if(tap&&!requested&&rail.current&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const destination=levels.findIndex(item=>item.model===nearest)
+      const frames=[Math.max(0,selected),n,destination].map((index,i)=>({
+        transform:'translateX('+index/last*100+'%)',offset:[0,.38,1][i],
+        easing:i===0?'ease-out':'cubic-bezier(.2,1.18,.4,1)'
+      }))
+      motion.current=Array.from(rail.current.parentElement!.querySelectorAll('.effort-carriage'),
+        part=>part.animate(frames,{duration:360}))
+    }
+    choose(requested??nearest)
+    setHint(old=>requested?0:old+1)
+  }
+  function read(e:PointerEvent<HTMLInputElement>){
+    const box=rail.current!.getBoundingClientRect()
+    return Math.max(0,Math.min(last,(e.clientX-box.left)*last/box.width))
+  }
+  function cancel(){
+    pointer.current=null
+    setPreview(null)
+  }
+  function keyStep(key:string){
+    // Arrow keys move directly between the three selectable stops.
+    if(key==='Home')return 0
+    if(key==='End')return last
+    if(key==='ArrowRight'||key==='ArrowUp')return selected<2?2:last
+    if(key==='ArrowLeft'||key==='ArrowDown')return selected>2?2:0
+  }
+
+  if(classic)return <div className="classic-list">
+    <button type="button" className="models-back" onClick={()=>setClassic(false)}>‹　{zh?'模型选择':'Models'}</button>
+    {children}
+  </div>
+  return <section className="effort">
+    <div className="effort-head">
+      <button type="button" className="fast" aria-pressed={fast} aria-label="Fast" title="Fast" onClick={toggle}><Bolt/></button>
+      <button type="button" className="model-family" aria-label={zh?'经典模式':'Classic modes'} onClick={()=>setClassic(true)}>
+        <strong key={label}>{label}</strong>
+        <span>{selected<0&&preview===null?(zh?'经典模式':'Classic'):'6.3 Astra'}<svg viewBox="0 0 12 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="m3 2 6 6-6 6"/></svg></span>
+      </button>
+      <button type="button" className="effort-reset" title={zh?'恢复默认设置':'Reset to defaults'} aria-label={zh?'恢复默认设置':'Reset to defaults'}
+        onClick={()=>{commit(0);if(fast)toggle()}}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/>
+        </svg>
+      </button>
+    </div>
+    <div className={'effort-scale'+(preview!==null?' dragging':'')+(selected<0&&preview===null?' inactive':'')}>
+      <div className="effort-rail" aria-hidden="true">
+        <div className="effort-carriage" style={{transform:'translateX('+position/last*100+'%)'}}>
+          <div className="effort-fill"/>
+        </div>
+        <div className="effort-carriage cap" style={{transform:'translateX('+position/last*100+'%)'}}>
+          <div className="effort-thumb"/>
+        </div>
+        <div className="effort-marks" ref={rail}>{levels.map((l,i)=><i key={l.en} style={{left:i/last*100+'%'}}/>)}</div>
+      </div>
+      <input type="range" min={0} max={last} step={1} value={index}
+        aria-label={zh?'模型与推理强度':'Model and effort'} aria-valuetext={label}
+        onPointerDown={e=>{
+          if(!e.isPrimary||e.button!==0)return
+          e.preventDefault()
+          if(document.activeElement?.tagName!=='TEXTAREA')e.currentTarget.focus({preventScroll:true})
+          stopMotion()
+          pointer.current={id:e.pointerId,start:e.clientX,moved:false}
+          e.currentTarget.setPointerCapture(e.pointerId)
+          setHint(0)
+        }}
+        onPointerMove={e=>{
+          const gesture=pointer.current
+          if(!gesture||gesture.id!==e.pointerId)return
+          if(!gesture.moved&&Math.abs(e.clientX-gesture.start)<3)return
+          gesture.moved=true
+          setPreview(read(e))
+        }}
+        onPointerUp={e=>{
+          if(pointer.current?.id!==e.pointerId)return
+          const tap=!pointer.current.moved
+          pointer.current=null
+          commit(Math.round(read(e)),tap)
+        }}
+        onLostPointerCapture={e=>{if(pointer.current?.id===e.pointerId)cancel()}} onPointerCancel={cancel}
+        onKeyDown={e=>{
+          const n=keyStep(e.key)
+          if(n!==undefined){e.preventDefault();commit(n)}
+          if(e.key==='Enter')e.preventDefault()
+        }}
+        onChange={e=>{if(pointer.current===null)commit(e.currentTarget.valueAsNumber)}}/>
+    </div>
+    <div className="effort-status" role="status">
+      {hint?<span key={hint} className="effort-toast">{zh?'你选这个 effort 也没用':'That effort won’t change my mind.'}</span>
+        :busy?<span className="sr">{zh?'下条消息生效':'Applies next turn'}</span>:null}
+    </div>
+  </section>
+}

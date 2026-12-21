@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { detectIntent, detectLang } from './detect.ts'
 import { STARTERS, oppositePrompt } from './library.ts'
+import { repairParagraphs } from './context.ts'
 import { generateReply } from './generate.ts'
 
 test('detects Chinese vs English', () => {
@@ -96,4 +97,26 @@ test('the opposite opinion gets agreement and a callback in either language', ()
     }
   }
   assert.equal(oppositePrompt('hello'), undefined)
+})
+
+test('opinions get a topical reply and a reversal remembers the earlier claim', () => {
+  const model = 'yesgpt-5.4' as const
+  const prompt = '睡觉没用'
+  const result = generateReply({ prompt, turn: 1, model })
+  assert.match(result.reply, /睡/)
+  assert.doesNotMatch(result.reply, /包在我身上|交付|\\n/)
+  assert.match(generateReply({ prompt: '睡觉有用', previousPrompt: prompt, turn: 2, model }).reply, /睡觉没用/)
+  assert.match(generateReply({ prompt: '咖啡太贵了', turn: 1, model }).reply, /咖啡/)
+  assert.equal(repairParagraphs('a\\n\\nb'), 'a\n\nb')
+  const task = generateReply({ prompt: '帮我做个网页', turn: 1, model })
+  assert.ok(task.reply.includes('\n\n'))
+  assert.doesNotMatch(task.reply, /\\n/)
+})
+test('six series modes have distinct pacing and voices', () => {
+  for (const prompt of ['hello', '今天好吗', STARTERS[0].zh[0]]) {
+    const replies = (['yes-instant', 'yes-thinking', 'yes-pro'] as const).map(model =>
+      generateReply({ prompt, model, seed: 2, turn: 1 }))
+    assert.deepEqual(replies.map(r => r.thinkSeconds), [0, 4, 6])
+    assert.equal(new Set(replies.map(r => r.reply)).size, 3)
+  }
 })

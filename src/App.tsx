@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import { generateReply, thumbsDownMessage } from './engine/generate'
 import { detectLang } from './engine/detect'
 import { MODELS, STARTERS, oppositePrompt } from './engine/library'
@@ -49,6 +49,8 @@ export default function App() {
     const pool = stored.length ? stored : chats
     return [...pool].sort((a, b) => b.updatedAt - a.updatedAt)[0]?.id ?? ''
   })
+  const [query, setQuery] = useState('')
+  const [ideas, setIdeas] = useState(false)
   const [draft, setDraft] = useState('')
   const [phase, setPhase] = useState<Phase>('idle')
   const [liveThinking, setLiveThinking] = useState('')
@@ -65,6 +67,7 @@ export default function App() {
   const liveThinkingRef = useRef('')
   const liveReplyRef = useRef('')
   const scrollerRef = useRef<HTMLDivElement>(null)
+  const composerY = useRef<number | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const lang = uiLang()
   const [liveThinkSeconds, setLiveThinkSeconds] = useState(3)
@@ -78,6 +81,8 @@ export default function App() {
 
   const active = chats.find((c) => c.id === activeId) ?? chats[0]
   const busy = phase !== 'idle'
+  const home = !active?.messages.length && !busy
+  const zh = lang === 'zh'
   const latest = active?.messages.at(-1)
   const counter = !busy && !draft && latest?.role === 'assistant' && !latest.stopped
     ? oppositePrompt(active.messages.at(-2)?.content ?? '')
@@ -112,7 +117,8 @@ export default function App() {
   }, [chats])
 
   useEffect(() => {
-    scrollerRef.current?.scrollTo({ top: scrollerRef.current.scrollHeight, behavior: 'smooth' })
+    const list = scrollerRef.current
+    if (list && (phase !== 'idle' || active?.messages.length)) list.scrollTop = list.scrollHeight
   }, [active?.messages, liveReply, liveThinking, phase])
 
   useEffect(() => {
@@ -120,6 +126,44 @@ export default function App() {
     const t = window.setTimeout(() => setToast(''), 4200)
     return () => window.clearTimeout(t)
   }, [toast])
+
+  useLayoutEffect(() => {
+    const field = inputRef.current
+    if (!field) return
+    const form = field.form
+    if (form && composerY.current !== null) {
+      const delta = composerY.current - form.getBoundingClientRect().top
+      composerY.current = null
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        form.animate([{ transform: 'translateY(' + delta + 'px)' }, { transform: 'translateY(0)' }],
+          { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' })
+      }
+    }
+    field.style.height = 'auto'
+    field.style.height = Math.min(field.scrollHeight, 160) + 'px'
+  }, [draft, home])
+
+  useEffect(() => {
+    const dismiss = (event: PointerEvent) => {
+      const node = event.target as Element
+      if (!node.closest('.model-wrap')) setModelOpen(false)
+      if (!node.closest('.tools')) setIdeas(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setModelOpen(false)
+        setAboutOpen(false)
+        setIdeas(false)
+        if (window.innerWidth <= 860) setSidebarOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [])
 
   const currentModel = useMemo(() => MODELS.find((m) => m.id === model) ?? MODELS[0], [model])
 
@@ -157,6 +201,7 @@ export default function App() {
   }
 
   function newChat() {
+    setQuery('')
     cancelGeneration()
     const chat = emptyChat(model)
     setChats((prev) => [chat, ...prev.filter((c) => c.messages.length > 0)])
@@ -187,6 +232,10 @@ export default function App() {
   }
 
   async function typeText(full: string, setter: (value: string) => void, speed: number, runId: number) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setter(full)
+      return true
+    }
     setter('')
     for (let i = 1; i <= full.length; i += 1) {
       if (abortRef.current || runId !== runIdRef.current) {
@@ -225,8 +274,8 @@ export default function App() {
     const previousPrompt = prompts.at(-2)?.content
     const lastReply = options?.lastReply ?? [...history].reverse().find((m) => m.role === 'assistant')?.content
     const result = generateReply({ prompt, previousPrompt, turn, model: chosenModel, lastReply, regen: options?.regen ?? 0 })
-    setPhase('thinking')
-    setThinkOpen(true)
+    setPhase(result.thinkSeconds ? 'thinking' : 'streaming')
+    setThinkOpen(false)
     setLiveThinking('')
     setLiveReply('')
     setLiveThinkSeconds(result.thinkSeconds)
@@ -241,7 +290,7 @@ export default function App() {
     const stoppedNotice =
       replyLang === 'zh' ? '（生成已停止。承诺仍有效。）' : '(Generation stopped. The promise still stands.)'
 
-    const thoughtOk = await typeText(
+    const thoughtOk = result.thinkSeconds === 0 || await typeText(
       result.thinking,
       (value) => {
         if (!stillCurrent()) return
@@ -291,7 +340,7 @@ export default function App() {
         liveReplyRef.current = value
         setLiveReply(value)
       },
-      chosenModel === 'yesgpt-mini' ? 8 : 12,
+      chosenModel === 'yes-instant' ? 6 : 12,
       runId,
     )
     if (!stillCurrent()) return
@@ -335,8 +384,10 @@ export default function App() {
   }
 
   async function send(text: string) {
+    setIdeas(false)
     const prompt = text.trim()
     if (!prompt || busy || !active) return
+    if (home) composerY.current = inputRef.current?.form?.getBoundingClientRect().top ?? null
     const userMessage: ChatMessage = { id: uid(), role: 'user', content: prompt, createdAt: Date.now() }
     const nextMessages = [...active.messages, userMessage]
     updateChat(active.id, (chat) => ({
@@ -384,27 +435,31 @@ export default function App() {
     setToast(thumbsDownMessage(messageLang))
   }
 
-  const disclaimer =
-    lang === 'zh'
-      ? 'YesGPT 可以做出无限承诺。建议顺便检查它有没有真的回答任何问题。'
-      : 'YesGPT can make unlimited promises. Consider checking if it actually answered anything.'
-
+  const disclaimer = zh ? 'YesGPT 是个玩笑。它会同意你说的一切。' : 'YesGPT is a parody. It agrees with everything you say.'
   return (
     <div className={`app ${sidebarOpen ? 'sidebar-open' : ''}`}>
-      <aside className="sidebar" aria-label="Chat history">
+      <aside inert={!sidebarOpen} className="sidebar" aria-label="Chat history">
         <div className="sidebar-top">
+          <button className="brand" aria-label="About YesGPT" onClick={() => setAboutOpen(true)}>
+            <svg viewBox="0 0 32 32" width="27" height="27" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a13 13 0 1 0 21 3M10 14l6 6L28 5"/></svg>
+          </button>
           <button className="icon-btn" onClick={() => setSidebarOpen(false)} aria-label="Close sidebar">
             <PanelIcon />
           </button>
+        </div>
+        <div className="nav">
           <button className="new-chat" onClick={newChat}>
-            <PlusIcon />
+            <EditIcon />
             {lang === 'zh' ? '新对话' : 'New chat'}
           </button>
         </div>
+          <label className="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+            <input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={zh ? '搜索聊天' : 'Search chats'} aria-label="Search chats"/>
+          </label>
         <div className="sidebar-label">{lang === 'zh' ? '最近' : 'Recents'}</div>
         <div className="chat-list">
           {chats
-            .filter((c) => c.messages.length > 0 || c.id === active?.id)
+            .filter(c => c.messages.length && (!query.trim() || c.messages.some(m => m.content.toLowerCase().includes(query.trim().toLowerCase()))))
             .map((chat) => (
               <div key={chat.id} className={`chat-item ${chat.id === active?.id ? 'active' : ''}`}>
                 <button className="chat-item-main" onClick={() => selectChat(chat.id)}>
@@ -439,7 +494,7 @@ export default function App() {
 
       {sidebarOpen ? <button className="scrim" onClick={() => setSidebarOpen(false)} aria-label="Close sidebar overlay" /> : null}
 
-      <main className="main">
+      <main className={home ? "main home" : "main"}>
         <header className="topbar">
           <div className="topbar-left">
             {!sidebarOpen ? (
@@ -449,12 +504,12 @@ export default function App() {
             ) : null}
             <div className="model-wrap">
               <button className="model-btn" onClick={() => setModelOpen((v) => !v)} aria-expanded={modelOpen}>
-                <span className="model-name">{currentModel.name}</span>
-                <span className="model-tag">{currentModel.tag}</span>
+                <span className="model-name">YesGPT</span>
+                <span className="model-tag">{currentModel.name.replace(/^YesGPT[- ]/, '')}</span>
                 <ChevronIcon />
               </button>
               {modelOpen ? (
-                <div className="model-menu" role="listbox">
+                <div className="model-menu" aria-label="Models">
                   {MODELS.map((item) => (
                     <button
                       key={item.id}
@@ -465,7 +520,7 @@ export default function App() {
                       }}
                     >
                       <strong>
-                        {item.name} <span>{item.tag}</span>
+                        {item.name} {model === item.id && '✓'}
                       </strong>
                       <em>{item.blurb[lang]}</em>
                     </button>
@@ -474,6 +529,8 @@ export default function App() {
               ) : null}
             </div>
           </div>
+          <div className="bar-actions">
+          <button className="icon-btn" title={zh ? '新对话' : 'New chat'} aria-label="New chat" onClick={newChat}><EditIcon /></button>
           <button
             className="icon-btn"
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
@@ -481,29 +538,16 @@ export default function App() {
           >
             {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
           </button>
+          </div>
         </header>
 
         <div className="thread" ref={scrollerRef}>
-          {!active?.messages.length && phase === 'idle' ? (
-            <section className="empty">
-              <div className="logo-mark">✓</div>
-              <h1>{lang === 'zh' ? '今天，你又说对了。' : 'You’re right again.'}</h1>
-              <p>{lang === 'zh' ? '有不同意见？我也同意。' : 'Changed your mind? I agree with that too.'}</p>
-              <div className="chips">
-                {STARTERS.map((chip) => (
-                  <button key={chip.en[0]} className="chip" onClick={() => send(chip[lang][0])}>
-                    {chip[lang][0]}
-                  </button>
-                ))}
-              </div>
-            </section>
-          ) : (
+          {!home && (
             <div className="messages">
               {active?.messages.map((message, index) => (
                 <article key={message.id} className={`msg ${message.role}`}>
-                  {message.role === 'assistant' ? <div className="avatar">Y</div> : null}
                   <div className="bubble">
-                    {message.role === 'assistant' && message.thinking ? (
+                    {message.role === 'assistant' && message.thinking && message.thinkSeconds !== 0 ? (
                       <ThinkingBlock
                         lang={detectLang(message.thinking || message.content)}
                         seconds={message.thinkSeconds ?? 3}
@@ -542,7 +586,6 @@ export default function App() {
 
               {phase !== 'idle' ? (
                 <article className="msg assistant live">
-                  <div className="avatar">Y</div>
                   <div className="bubble">
                     {phase === 'thinking' ? (
                       <div className="thinking-live">
@@ -554,7 +597,7 @@ export default function App() {
                       </div>
                     ) : (
                       <>
-                        <ThinkingBlock lang={promptLang} seconds={liveThinkSeconds} text={liveThinking} defaultOpen={thinkOpen} />
+                        {liveThinkSeconds > 0 && <ThinkingBlock lang={promptLang} seconds={liveThinkSeconds} text={liveThinking} defaultOpen={thinkOpen} />}
                         <Markdown text={liveReply} />
                         <span className="caret" />
                       </>
@@ -567,6 +610,7 @@ export default function App() {
         </div>
 
         <footer className="composer-wrap">
+          {home && <h1>{zh ? '今天想让我赞同什么？' : 'What can I agree with today?'}</h1>}
           {counter && (
             <div className="counter">
               <button className="chip" onClick={() => send(counter)}>
@@ -581,11 +625,18 @@ export default function App() {
               void send(draft)
             }}
           >
+            <div className="tools">
+              <button type="button" aria-label={zh ? '示例问题' : 'Prompt ideas'} className="icon-btn" aria-expanded={ideas} onClick={()=>setIdeas(!ideas)}><PlusIcon /></button>
+              {ideas && <div className="idea-menu">{STARTERS.map(item =>
+                <button key={item.en[0]} type="button" onClick={()=>{setDraft(item[lang][0]); setIdeas(false); inputRef.current?.focus()}}>{item[lang][0]}</button>
+              )}</div>}
+            </div>
             <textarea
               ref={inputRef}
               rows={1}
               value={draft}
-              placeholder={lang === 'zh' ? '有事尽管吩咐，我都会答应' : 'Ask anything — I will say yes'}
+              aria-label={zh ? '发送消息' : 'Message YesGPT'}
+              placeholder={zh ? '有问题，尽管问' : 'Ask anything'}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
@@ -604,8 +655,11 @@ export default function App() {
               </button>
             )}
           </form>
-          <p className="disclaimer">{disclaimer}</p>
+          {home && <div className="chips">
+            {STARTERS.map(chip => <button key={chip.en[0]} className="chip" onClick={()=>send(chip[lang][0])}>{chip[lang][0]}</button>)}
+          </div>}
         </footer>
+        <p className="disclaimer">{disclaimer}</p>
       </main>
 
       {toast ? <div className="toast">{toast}</div> : null}
@@ -664,6 +718,9 @@ function ThinkingBlock({
   )
 }
 
+function EditIcon() {
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round"><path d="M12 4H7a4 4 0 0 0-4 4v9a4 4 0 0 0 4 4h9a4 4 0 0 0 4-4v-5M17.5 3.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4z"/></svg>
+}
 function PanelIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -734,7 +791,7 @@ function DownIcon() {
 function SendIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M12 4 5 20l7-3 7 3-7-16z" />
+      <path d="M12 20V4m-7 7 7-7 7 7" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }

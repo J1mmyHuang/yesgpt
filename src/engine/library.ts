@@ -1,6 +1,12 @@
 import type { Archetype, Lang, ModelId } from '../types'
 
 export const MODELS = [
+  { id: 'yes-instant' as const, name: 'YesGPT 6.3 Instant', tag: 'Instant',
+    blurb: { zh: '话音未落，已经点头。', en: 'Agrees before you finish.' } },
+  { id: 'yes-thinking' as const, name: 'YesGPT 6.3 Thinking', tag: 'Thinking',
+    blurb: { zh: '从正反两面论证你是对的。', en: 'Checks both sides. Takes yours.' } },
+  { id: 'yes-pro' as const, name: 'YesGPT 6.3 Pro', tag: 'Pro',
+    blurb: { zh: '召集专家组，一致通过。', en: 'A unanimous panel of experts.' } },
   {
     id: 'yesgpt-5.4' as const,
     name: 'YesGPT-5.4',
@@ -59,6 +65,9 @@ export function oppositePrompt(prompt: string): string | undefined {
 type Lines = Record<Lang, string[]>
 
 export const THINKING: Record<ModelId, Lines> = {
+  'yes-instant': { zh: ['已读。已同意。'], en: ['Read. Agreed.'] },
+  'yes-thinking': { zh: ['正在模拟反方发言。反方读完你的问题，申请加入正方。'], en: ['Running a debate. The opposition just asked to switch sides.'] },
+  'yes-pro': { zh: ['正在召集评审团。三位专家分别是我、我本人，以及独立顾问我自己。'], en: ['Convening the panel. Our independent reviewers are me, myself and I.'] },
   'yesgpt-5.4': {
     zh: [
       '用户提出了一个需求。我的第一反应是答应。第二反应还是答应。第三反应是把答应写得更热情一点。真正的方案？那个可以放在“稍后”。',

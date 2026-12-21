@@ -1,3 +1,5 @@
+import { repairParagraphs } from './engine/context'
+import { MODELS } from './engine/library'
 import type { Chat, ModelId, Theme } from './types'
 
 const CHATS_KEY = 'yesgpt-chats'
@@ -14,7 +16,13 @@ export function loadChats(): Chat[] {
     const raw = localStorage.getItem(CHATS_KEY)
     if (!raw) return []
     const parsed = JSON.parse(raw) as Chat[]
-    return Array.isArray(parsed) ? parsed : []
+    if (!Array.isArray(parsed)) return []
+    for (const chat of parsed as Chat[]) {
+      for (const msg of chat.messages) {
+        if (msg.role === 'assistant') msg.content = repairParagraphs(msg.content)
+      }
+    }
+    return parsed
   } catch {
     return []
   }
@@ -37,8 +45,7 @@ export function saveTheme(theme: Theme): void {
 
 export function loadModel(): ModelId {
   const stored = localStorage.getItem(MODEL_KEY)
-  if (stored === 'yesgpt-5.4' || stored === 'yesgpt-o3' || stored === 'yesgpt-mini') return stored
-  return 'yesgpt-5.4'
+  return MODELS.find(item => item.id === stored)?.id ?? MODELS[0].id
 }
 
 export function saveModel(model: ModelId): void {

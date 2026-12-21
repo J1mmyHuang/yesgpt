@@ -519,7 +519,8 @@ export default function App(){
       if(!ready||event.isComposing||event.keyCode===229||event.defaultPrevented||event.altKey||panel)return
       const key=event.key.toLowerCase()
       const modKey=event.metaKey!==event.ctrlKey
-      const action=modKey?(event.shiftKey?key:event.key==='/'?'help':key==='k'?'search':'')
+      const slash=key==='/'||(key==='?'&&event.code==='Slash')
+      const action=modKey?(slash?'help':event.shiftKey?key:key==='k'?'search':'')
         :event.shiftKey&&key==='escape'?'focus':''
       if(action&&['help','o','search','s','m','d','y','focus'].includes(action)){
         if((action==='d'||action==='m')&&!event.ctrlKey)return
@@ -643,7 +644,7 @@ export default function App(){
           <span className="model-name">YesGPT</span>
         </div>
         <div className="bar-actions">
-          {!temporary&&<button className="icon-btn" onClick={()=>newChat()} aria-label={labelNew}><EditIcon/></button>}
+          {!temporary&&<button className="icon-btn new-regular" onClick={()=>newChat()} aria-label={labelNew}><EditIcon/></button>}
           <button className="icon-btn" onClick={()=>setTheme(theme==='dark'?'light':'dark')} aria-label={zh?'切换明暗主题':'Toggle theme'}>{theme==='dark'?<SunIcon/>:<MoonIcon/>}</button>
           <button className={temporary?'end-temp':'icon-btn temp'} title={tempLabel+' ('+mod+' + Shift + Y)'}
             aria-label={tempLabel} aria-keyshortcuts="Control+Shift+Y Meta+Shift+Y" onClick={toggleTemporary}>

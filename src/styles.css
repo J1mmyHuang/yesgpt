@@ -727,7 +727,7 @@ svg { stroke-linecap:round; stroke-linejoin:round; }
 }
 .effort[data-pro=true] .model-family strong { color:#6a38cc; }
 [data-theme=dark] .effort[data-pro=true] .model-family strong { color:#c7acff; }
-@media(min-width:601px) and (pointer:fine) {
+@media(min-width:601px) and (pointer:fine),(min-width:601px) and (pointer:none) {
   #models { width:min(280px,calc(100vw - 20px)); padding:6px 12px 10px; border-radius:16px; }
   .effort-head { margin-bottom:0; }
   .effort-head button { min-height:44px; }
@@ -781,7 +781,8 @@ svg { stroke-linecap:round; stroke-linejoin:round; }
 .brand svg { color:var(--muted); width:15px; }
 .sidebar-top .icon-btn { color:var(--muted); }
 .new-chat[aria-current=page] { background:var(--hover); }
-.sidebar-foot .settings { display:flex; align-items:center; gap:10px; padding:6px; }
+.sidebar-foot .settings { display:flex; align-items:center; gap:10px; padding:6px; min-width:0; white-space:normal; text-align:left; }
+.sidebar-foot .source { flex:none; display:grid; place-items:center; width:36px; height:36px; padding:0; }
 .sidebar-foot .settings svg { padding:3px; color:var(--bg); background:var(--text); border-radius:50%; }
 .sidebar .chat-list .sidebar-label { padding-inline:12px; }
 .sidebar .more { opacity:0; }

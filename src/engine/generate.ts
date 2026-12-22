@@ -1,5 +1,6 @@
 import { aside } from './aside.ts'
-import { contextualReply, support } from './context.ts'
+import { comfort, stayGentle } from './comfort.ts'
+import { badNews, contextualReply, support } from './context.ts'
 import type { Archetype, GenerateInput, GenerateResult, Lang } from '../types'
 import { detectIntent, detectLang, hashString, pick } from './detect.ts'
 import {
@@ -48,11 +49,13 @@ export function generateReply(input: GenerateInput): GenerateResult {
     (input.previousPrompt && /[a-z\u3400-\u9fff]/i.test(input.previousPrompt)
       ? detectLang(input.previousPrompt) : input.locale ?? 'en')
   const safe = support(input.prompt,lang) ?? (input.previousPrompt && /^(真的|你确定吗?|确定吗?|are you sure|你真的确定吗|是的|对|怎么办|我该怎么办|想|嗯|是|yes|help|really|what now|how)[?？!！。]*$/i.test(input.prompt.trim()) ? support(input.previousPrompt,lang) : undefined)
-  if (safe) return {lang, intent:'default', archetype:'hype', thinking:'', reply:safe, thinkSeconds:0, sensitive:true}
-  const intent = detectIntent(input.prompt)
   const seed =
     input.seed ??
     hashString(`${input.prompt}|${input.turn}|${input.model}|${input.lastReply ?? ''}|${input.regen ?? 0}`)
+  const news = badNews(input.prompt, input.history ?? (input.previousPrompt ? [input.previousPrompt] : []), lang)
+  const care = safe ?? comfort(input.prompt,lang) ?? (news && (support(news,lang) ?? stayGentle(input.prompt,lang,seed,input.lastReply)))
+  if (care) return {lang, intent:'default', archetype:'hype', thinking:'', reply:care, thinkSeconds:0, sensitive:true}
+  const intent = detectIntent(input.prompt)
   const archetype = ARCHETYPE_ORDER[(seed + input.turn) % ARCHETYPE_ORDER.length]
   const escalationIndex = Math.min(Math.max(input.turn - 1, 0), ESCALATION[lang].length - 1)
   const escalation = ESCALATION[lang][escalationIndex]

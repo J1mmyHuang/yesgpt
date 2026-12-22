@@ -1,5 +1,6 @@
 import type { GenerateInput, Lang } from '../types'
-import { pick } from './detect.ts'
+import { comfort } from './comfort.ts'
+import { detectIntent, pick } from './detect.ts'
 import {
   canonical,
   CLOSED_QUESTIONS,
@@ -9,6 +10,7 @@ import {
   OPINION_REPLIES,
   oppositePrompt,
   RECALL_REPLIES,
+  starterFor,
   WHY_REPLIES,
 } from './library.ts'
 
@@ -175,11 +177,27 @@ export function hasTopic(s: string) {
   return !!stance(s) || !!everydayFor(s)
 }
 
+const task = /^(请|帮|给我|把|做个|写|生成|设计|画|翻译|创建|整理|总结|改|推荐|查一|找一|can you|please|make |build |write |create |design |help |draw |translate |fix |explain )/
+
+// Bad news from the last few turns, unless the person has changed the subject since.
+export function badNews(prompt: string, history: string[], lang: Lang) {
+  const movedOn = (text: string) => {
+    const s = canonical(text)
+    return !/^(对|是|yes|right|exactly)+$|谢谢|多谢|晚安|再见|拜拜|thanks|thank you|good ?night|\bbye\b/.test(s) &&
+      (hasTopic(s) || task.test(s) || /^(讲|说|来)(一?个|点|段)|^tell me a/.test(s) || !!starterFor(text, lang) || detectIntent(text) !== 'default')
+  }
+  if (movedOn(prompt)) return
+  for (const text of history.slice(-5).reverse()) {
+    if (support(text, lang) || comfort(text, lang)) return text
+    if (movedOn(text)) return
+  }
+}
+
 export function contextualReply(input: GenerateInput, lang: Lang, seed: number) {
   const zh = lang === 'zh'
   const s = canonical(input.prompt)
   const history = input.history ?? (input.previousPrompt ? [input.previousPrompt] : [])
-  const recent = history.slice(-5).reverse().filter(p=>!support(p,lang))
+  const recent = history.slice(-5).reverse().filter(p=>!support(p,lang)&&!comfort(p,lang))
   const implicitTea = /^(还是|要不|算了|那就|改成)?(去冰|少冰|加冰|不加冰|不要冰)(吧|好|更好)?$|^(actually )?(no ice|with ice|without ice)( please)?$/.test(s)
   const pos = stance(s) ?? (implicitTea && recent.some(p=>stance(p)?.key==='tea') ? stance((zh?'奶茶':'milk tea ')+s) : undefined)
   const earlier = recent.map(stance).find(p=>p && p.key === pos?.key)
@@ -230,7 +248,7 @@ export function contextualReply(input: GenerateInput, lang: Lang, seed: number) 
 
     return 'I put “'+sample(said)+'” to a vote. Even the opposition nodded.'
   }
-  if (/^(请|帮|给我|把|做个|写|生成|设计|画|翻译|创建|整理|总结|改|推荐|查一|找一|can you|please|make |build |write |create |design |help |draw |translate |fix |explain )/.test(s)) return
+  if (task.test(s)) return
   const hit = everydayFor(s)
   if (hit) return pick(hit[zh?1:2],seed,10)
   return fill(pick(OPINION_REPLIES[lang],seed,10),sample(said))

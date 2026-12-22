@@ -113,6 +113,10 @@ export function hashString(input: string): number {
   return h >>> 0
 }
 
+// Scramble the seed per salt. A plain modulo ties every pool to the same
+// remainder, so most opener and body pairings would never come up.
 export function pick<T>(items: T[], seed: number, salt: number): T {
-  return items[(seed + salt * 17) % items.length]
+  let h = Math.imul(seed ^ Math.imul(salt + 1, 0x9e3779b1), 0x85ebca6b)
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
+  return items[((h ^ (h >>> 16)) >>> 0) % items.length]
 }

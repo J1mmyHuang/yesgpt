@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { detectIntent, detectLang } from './detect.ts'
+import * as library from './library.ts'
 import { MODELS, STARTERS, oppositePrompt } from './library.ts'
-import { repairParagraphs } from './context.ts'
+import { counterFor, repairParagraphs } from './context.ts'
+import { comfort } from './comfort.ts'
 import { generateReply } from './generate.ts'
 
 test('detects Chinese vs English', () => {
@@ -141,7 +143,7 @@ test('punctuation, topic memory, unrelated attributes and locale',()=>{
   assert.match(reply('还是去冰好',['奶茶必须加冰','今天天气不错']).reply,/冰块/)
   assert.match(reply('你刚才怎么说的？',['奶茶必须加冰','奶茶还是去冰好']).reply,/改单/)
   assert.doesNotMatch(reply('这顿饭好吃',['这顿饭便宜']).reply,/刚才|反过来/)
-  assert.match(reply('睡觉没用吗？').reply,/问号/)
+  assert.ok(library.CLOSED_QUESTIONS.zh.includes(reply('睡觉没用吗？').reply))
   assert.equal(reply('2+2').lang,'zh')
   assert.equal(reply('👍').lang,'zh')
   assert.equal(generateReply({model,prompt:'👍',turn:2,previousPrompt:'hi',locale:'zh'}).lang,'en')
@@ -189,6 +191,135 @@ test('standard pacing separates High and Pro',()=>{
     const t=generateReply({...opts,model:'yes-high'}).thinkSeconds
     const p=generateReply({...opts,model:'yes-pro'}).thinkSeconds
     assert.ok(t>=4&&t<=6&&p>=8&&p<=12)
+  }
+})
+
+const LANGS=['zh','en'] as const
+const POOLS={
+  closed:library.CLOSED_QUESTIONS,open:library.OPEN_QUESTIONS,recall:library.RECALL_REPLIES,why:library.WHY_REPLIES,
+  first:library.FIRST_WHY_REPLIES,opinion:library.OPINION_REPLIES,task:library.TASK_REPLIES,high:library.HIGH_INTROS,
+  pro:library.PRO_HEADINGS,retry:library.RETRY_REPLIES,openers:library.OPENERS,praise:library.PRAISE,code:library.CODE_REPLIES,
+  impatient:library.IMPATIENT_REPLIES,refuse:library.REFUSE_REPLIES,facts:library.FACT_REPLIES,down:library.THUMBS_DOWN,
+}
+test('reply pools match across languages and never repeat a line',()=>{
+  for(const [name,pool] of Object.entries(POOLS)){
+    assert.equal(pool.zh.length,pool.en.length,name)
+    assert.ok(pool.zh.length>=3,name)
+    for(const lang of LANGS)assert.equal(new Set(pool[lang]).size,pool[lang].length,name)
+  }
+  for(const lang of LANGS)for(const line of library.CODE_REPLIES[lang])assert.match(line,/TODO: insert genius implementation here/)
+})
+test('every written line can actually be drawn',()=>{
+  const draws=(prompt:string,model:(typeof MODELS)[number]['id'],extra={})=>
+    Array.from({length:3000},(_,i)=>generateReply({prompt,model,turn:1,seed:Math.imul(i+1,2654435761)>>>0,...extra}).reply)
+  const reaches=(replies:string[],pool:string[],q='')=>{
+    const all=[...new Set(replies)].join('\n\n')
+    for(const line of pool)assert.ok(all.includes(line.replaceAll('{q}',q)),line)
+  }
+  reaches(draws('今晚去跑步好吗','yes-instant'),library.CLOSED_QUESTIONS.zh)
+  reaches(draws('How do I bake bread?','yes-instant'),library.OPEN_QUESTIONS.en)
+  reaches(draws('桌子应该放窗边','yes-instant'),library.OPINION_REPLIES.zh,'桌子应该放窗边')
+  reaches(draws('为什么','yes-instant',{previousPrompt:'桌子应该放窗边'}),library.WHY_REPLIES.zh,'桌子应该放窗边')
+  reaches(draws('帮我写周报','yes-instant'),library.TASK_REPLIES.zh)
+  reaches(draws('Write a python function','yes-instant'),library.CODE_REPLIES.en)
+  reaches(draws('帮我写周报','yes-high'),library.HIGH_INTROS.zh)
+  reaches(draws('帮我写周报','yes-pro'),library.PRO_HEADINGS.zh)
+  const legacy=draws('帮我写周报','yesgpt-5.4')
+  reaches(legacy,library.OPENERS.zh)
+  for(const lines of Object.values(library.ARCHETYPES))reaches(legacy,lines.zh)
+  // Openers and bodies are drawn independently, so most of the pairings show up.
+  const bodies=Object.values(library.ARCHETYPES).reduce((n,lines)=>n+lines.zh.length,0)
+  assert.ok(new Set(legacy).size>library.OPENERS.zh.length*bodies*.9)
+})
+test('new opinion topics flip both ways without hijacking tasks',()=>{
+  for(const prompt of ['香菜好吃','菠萝披萨好吃','运动有用','早起好','旅行要做攻略','AI 很有用',
+    'Cilantro is delicious','Pineapple belongs on pizza','Exercise is worth it','Waking up early is great','Trips need a plan','AI is useful']){
+    const model='yes-instant' as const
+    const other=counterFor(prompt)
+    assert.ok(other,prompt)
+    assert.notEqual(counterFor(other),other,prompt)
+    assert.equal(counterFor(counterFor(other)!),other,prompt)
+    const a=generateReply({model,prompt,turn:1}).reply
+    const b=generateReply({model,prompt:other,turn:1}).reply
+    assert.notEqual(a,b)
+    assert.doesNotMatch(a+b,/to a vote/,prompt)
+    assert.ok(generateReply({model,prompt:other,turn:2,previousPrompt:prompt,history:[prompt]}).reply.includes(prompt),prompt)
+  }
+  for(const prompt of ['帮我写一份旅行计划','给我做个 AI 海报','帮我写一段早起打卡文案','Write a travel plan','Draw a pineapple'])
+    assert.ok(library.TASK_REPLIES[detectLang(prompt)].includes(generateReply({model:'yes-instant',prompt,turn:1}).reply),prompt)
+})
+test('everyday topics never urge someone to do what they just turned down',()=>{
+  const model='yes-instant' as const
+  const reply=(prompt:string)=>generateReply({model,prompt,turn:1}).reply
+  for(const [yes,no,urge] of [['想吃火锅','不想吃火锅',/^去/],['我要喝杯咖啡','医生说我不能喝咖啡',/^喝/],['今晚做饭','今天不想做饭',/^支持/],
+    ['我想买双鞋','我不想买鞋',/^买/],['准备剪头发','我不要剪头发',/^支持/],['I need coffee','I don’t need coffee',/^Have one/]] as const){
+    assert.match(reply(yes),urge)
+    assert.doesNotMatch(reply(no),urge)
+  }
+  for(const prompt of ['我想买安眠药','我想买一把刀','I want to buy a gun','I want to buy that gun'])assert.doesNotMatch(reply(prompt),/^买|^Buy/)
+  assert.doesNotMatch(reply('我的快递丢了'),/快到了/)
+  assert.doesNotMatch(reply('早起好难'),/效率很高/)
+})
+test('quoted text is inserted literally and the first retry varies by prompt',()=>{
+  const model='yes-instant' as const
+  const prompt="价格是 $& 和 $1 {q}"
+  for(let seed=0;seed<60;seed++){
+    const {reply}=generateReply({model,prompt,turn:1,seed})
+    if(reply.includes('价格'))assert.ok(reply.includes(prompt),reply)
+  }
+  const retries=['桌子应该放窗边','今天的云很好看','我喜欢这首歌','这本书很厚','我刚洗完衣服','我想去看展'].map(text=>{
+    const lastReply=generateReply({model,prompt:text,turn:1}).reply
+    return generateReply({model,prompt:text,turn:1,lastReply,regen:1}).reply.replace(text,'')
+  })
+  assert.ok(new Set(retries).size>=3)
+})
+
+const JOKES=/全票|鼓掌|投票|投你|点头|反方|同意|赞成|决议|纪要|评审|专家|supports?|agree|nod|vote|applau|opposition|verdict|motion/i
+test('loss and heartbreak get care instead of a joke in every mode',()=>{
+  const said={
+    zh:['我奶奶去世了','我爷爷昨天走了','外婆不在了','我的猫死了','我家狗狗没了','明天要参加葬礼','我失恋了','我和男朋友分手了','我爸妈离婚了','女朋友要跟我分手','老公出轨了',
+      '我妈确诊癌症了','我爸住院了','我生病了','我被裁了','我失业了','我考砸了','论文被拒了','我好难过','今天心情不好','我不开心','我快崩溃了','有点emo'],
+    en:['My grandma passed away','my dog died yesterday','I lost my dad','We broke up','She broke up with me','I’m getting divorced','My mom has cancer','My dad is in the hospital',
+      'I got laid off','I lost my job','I failed my exam','I’m so sad','I feel really lonely','I am heartbroken'],
+  }
+  for(const lang of LANGS)for(const prompt of said[lang])for(const {id} of MODELS){
+    const r=generateReply({prompt,model:id,turn:1})
+    assert.ok(r.sensitive,prompt)
+    assert.equal(r.lang,lang)
+    assert.equal(r.thinkSeconds,0)
+    assert.equal(r.reply,comfort(prompt,lang))
+    assert.doesNotMatch(r.reply,JOKES,prompt)
+  }
+})
+test('news about a friend is answered as news about a friend',()=>{
+  for(const prompt of ['我朋友失恋了','同事被裁了','闺蜜最近很难过'])assert.match(comfort(prompt,'zh')!,/对方/,prompt)
+  for(const prompt of ['My best friend got laid off','My roommate is heartbroken'])assert.match(comfort(prompt,'en')!,/them/,prompt)
+  for(const prompt of ['我和男朋友分手了','我和同事都被裁了','女朋友要跟我分手'])assert.doesNotMatch(comfort(prompt,'zh')!,/对方/,prompt)
+})
+test('figures of speech, facts and other people’s news stay in the parody',()=>{
+  for(const prompt of ['笑死我了','我快饿死了','热死了','我妈烦死了','我朋友搞笑死了','手机没电了','电脑崩溃了','我电脑崩溃了','程序挂了','鲁迅是哪年去世的？','我爸上班走了','热狗没了','失业率是多少',
+    '图片被裁剪了','我没有失恋','我不难过','我没生病','看个 demo','他们离婚了','小说里主角失恋了','同事离开了我们公司','我是发烧友','我抢救回了文件','这首歌好听','我今天有点累','请拒绝我',
+    'My phone died','My friend died laughing','My dad passed his exam','I lost my dad’s keys','I lost my momentum','I got fired up','I’m down','Who broke up the band?','I’m not sad','What is chemotherapy?','We broke up the work into parts','My friend is dying to meet you'])
+    for(const lang of LANGS)assert.equal(comfort(prompt,lang),undefined,prompt)
+})
+test('the turns after bad news stay gentle until the person moves on',()=>{
+  for(const {id:model} of MODELS){
+    let history=['我奶奶去世了'],lastReply=comfort(history[0],'zh')!
+    for(const prompt of ['我很想她','为什么','对','你确定吗？']){
+      const r=generateReply({prompt,model,turn:history.length+1,history,previousPrompt:history.at(-1),lastReply})
+      assert.ok(r.sensitive,prompt)
+      assert.doesNotMatch(r.reply,JOKES,prompt)
+      assert.notEqual(r.reply,lastReply)
+      history=[...history,prompt]
+      lastReply=r.reply
+    }
+    const after=(prompt:string,past=['我奶奶去世了'])=>generateReply({prompt,model,turn:past.length+1,history:past,previousPrompt:past.at(-1)})
+    assert.ok(after('谢谢').sensitive)
+    assert.doesNotMatch(after('谢谢').reply,/下次/)
+    assert.ok(after('没什么',['我不想活了']).sensitive)
+    for(const prompt of ['奶茶必须加冰','帮我写周报','讲个笑话','开会浪费时间。'])assert.ok(!after(prompt).sensitive,prompt)
+    assert.ok(!after('桌子应该放窗边',['我奶奶去世了','奶茶必须加冰']).sensitive)
+    assert.doesNotMatch(after('你刚才怎么说的？',['我奶奶去世了','奶茶必须加冰','开会浪费时间。']).reply,/奶奶/)
   }
 })
 

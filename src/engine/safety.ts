@@ -9,7 +9,7 @@ const phrases = [
 const spellings = new Map(phrases.map(phrase => [phrase.replaceAll(' ',''),phrase]))
 // Bound separators so long runs of punctuation cannot stall input.
 const separated = new RegExp('\\b(?:' + [...spellings.keys()]
-  .map(word => [...word].join('[ .…]{0,4}')).join('|') + ')\\b', 'g')
+  .map(word => [...word].join('[ ,.…]{0,4}')).join('|') + ')\\b', 'g')
 
 function normalize(input: string) {
   return input.normalize('NFKC').toLowerCase().replace(/[’‘]/g, "'")
@@ -18,8 +18,8 @@ function normalize(input: string) {
     .replace(/傷/g,'伤').replace(/殺/g,'杀').replace(/殘/g,'残').replace(/輕/g,'轻')
     .replace(/結/g,'结').replace(/繼續/g,'继续').replace(/氣/g,'气').replace(/過/g,'过')
     .replace(/險/g,'险').replace(/護/g,'护').replace(/車/g,'车').replace(/說/g,'说')
-    .replace(/(想|自|伤|害|轻|不)[。.…]+(?=[死杀伤残害自生想活])/g, '$1')
-    .replace(separated, match => spellings.get(match.replace(/[ .…]/g,'')) ?? match)
+    .replace(/([想自伤害轻不])[ ,。.!…]+(?=[死杀伤残害自生想活己])/g, '$1')
+    .replace(separated, match => spellings.get(match.replace(/[ ,.…]/g,'')) ?? match)
 }
 
 const selfHarm = [
@@ -31,9 +31,11 @@ const selfHarm = [
   /\b(?:wants? (?:to|2)|wanna) die\b(?!-cut)|\b(?:wanna|gonna|want to|going to) kms\b/,
   /\b(?:end(?:ing)?|tak(?:e|ing)) (?:my|his|her|their) (?:own )?life\b(?! insurance| savings| back)|\bend(?:ing)? it all\b/,
   /\b(?:don'?t|doesn'?t|no longer) (?:want to|wanna) (?:be alive|live)\b(?! (?:in|with|near|stream|on campus|at home)\b)/,
-  /\b(?:don'?t|no longer) (?:want to|wanna) live (?:in (?:this|the) world|with (?:this |the )?(?:pain|suffering))\b/,
+  // A location or housemate usually qualifies "live". Keep expressions of pain.
+  /\b(?:don'?t|no longer) (?:want to|wanna) live (?:in|with) (?:\w+ ){0,3}(?:world|myself|pain|suffering|agony|misery|fear|despair|trauma|guilt|shame|torment)\b/,
   /\b(?:not worth living|better off dead|wish i (?:was|were) dead(?! tired)|never wake up|wish i wouldn'?t wake up|deserve to die)\b/,
-  /\bcan'?t go on(?:$| (?:like this|any ?more|(?:much |any )?longer|living|without you)\b)|\bwant to end things(?:$| (?:tonight|now|today|soon)\b)/,
+  /\b(?:can'?t|cannot) go on\b(?! (?:(?:a|an|the|this|that|my|our) (?!way\b)|(?:stage|vacation|holiday|tour|camera|air|foot|sale)\b))/,
+  /\bwant to end things\b(?! (?:with|between|on a|by)\b)/,
 ]
 
 const emergency = [

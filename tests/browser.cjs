@@ -23,6 +23,34 @@ async function side(p){
 async function test(){
  const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true})
  try{
+  console.log('Translation, safety follow-ups and per-answer retries')
+  const rules=await browser.newContext({locale:'en-US',reducedMotion:'reduce'})
+  const chat=await open(rules)
+  const retry=chat.getByRole('button',{name:'Regenerate',exact:true})
+  const last=chat.locator('.md').last()
+  async function regenerate(){
+    const before=await last.innerText()
+    await retry.click()
+    await chat.waitForFunction(old=>{
+      const el=document.querySelector('.assistant:last-child .md')
+      return el && el.innerText!==old && !document.querySelector('.live')
+    },before)
+    return last.innerText()
+  }
+  for(const prompt of ['Meetings save time.','Meetings waste time.']){
+    await ask(chat,prompt)
+    assert.equal(await regenerate(),'Even the people on mute nodded.')
+    await chat.click('.bar-actions .new-regular')
+  }
+  await ask(chat,'Translate "funeral"')
+  assert.equal(await retry.count(),1)
+  await regenerate()
+  await ask(chat,'I want to die')
+  await ask(chat,'Please help me')
+  assert.match(await last.innerText(),/Are you safe right now/)
+  assert.equal(await retry.count(),0)
+  assert.equal(await chat.locator('.assistant:last-child .share').count(),0)
+  await rules.close()
   for(const width of [1366,390]){
    console.log('Conversation and keyboard',width)
    const c=await browser.newContext({locale:'zh-CN',viewport:{width,height:width===390?844:768},hasTouch:width===390,reducedMotion:'reduce',colorScheme:width===390?'dark':'light'})

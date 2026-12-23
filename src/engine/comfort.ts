@@ -56,16 +56,34 @@ const aboutFriend: Record<Lang, string> = {
   en: 'It’s kind of you to think of them. You don’t need the perfect advice. Being there to listen already helps.',
 }
 
+// Only an explicit language task scopes out the words being translated.
+// Keep the original prompt intact for support(), including quoted danger.
+export function isTranslation(prompt: string) {
+  const s = prompt.normalize('NFKC').trim().toLowerCase()
+    .replace(/[“「『"][^“「『”」』"]*[”」』"]|'[^'\n]+'|‘[^‘’\n]+’/g, 'word')
+    .replace(/^(?:谢谢你?|多谢|thanks|thank you)[, ]+/, '').replace(/, *please[.!?]*$/, '')
+    .replace(/\s+/g, ' ').replace(/[。.!?]+$/, '')
+  if (/[。.!?;,；]/.test(s)) return false
+  const request = s.replace(/^(?:(?:can|could|would) you )?(?:please )?/, '')
+  return /^(?:translate\b|how (?:do|would|can) (?:you|i) (?:say|translate) )/.test(request) ||
+    /^what (?:is|does) .{1,80} (?:mean )?in (?:english|chinese|mandarin|french|german|spanish|japanese)$/.test(request) ||
+    /^(?:请|麻烦)?(?:你)?(?:帮我|给我)?(?:翻译(?!工作|软件|行业|人员|公司|员)|译成|把.{1,120}(?:翻译|译成|译为|翻成))/.test(s) ||
+    /^.{1,80}(?:怎么翻译|怎么译|(?:用|的)?(?:英|中|日|法|德|西班牙)(?:语|文)怎么说|翻译成(?:英|中|日|法|德|西班牙)(?:语|文))$/.test(s)
+}
+
 export function comfort(prompt: string, lang: Lang): string | undefined {
+  if (isTranslation(prompt)) return
   const en = prompt.normalize('NFKC').toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ')
+    .replace(/\b(?:not|never) (?:heartbroken|getting (?:a )?divorced?)\b/g, '')
   const zh = en.replace(/[\s,，。.!！~…]/g, '')
-    .replace(/(?:没有?|不|别)(?:再|太|那么|会|要)?(?:失恋|分手|离婚|难过|伤心|难受|孤独|抑郁|去世|生病|发烧|住院|失业|崩溃)/g, '')
+    .replace(/(?:没有?|不|别)(?:再|太|那么|会|要)?(?:被裁|想哭|失恋|分手|离婚|难过|伤心|难受|孤独|抑郁|去世|生病|发烧|住院|失业|崩溃)/g, '')
     .replace(/[他她]们(?:已经|刚|又|也|都)*(?:分手|离婚)/g, '')
   if (/(?:电影|小说|故事|剧|书|游戏|歌)(?:里|中)|\bin (?:the|this|a) (?:movie|film|book|novel|story|game|song|show)\b/.test(en)) return
   const kind = kinds.findIndex(([a, b]) => a.test(zh) || b.test(en))
   if (kind < 0) return
-  const friend = /(?:^|[^男女])(?:朋友|闺蜜|兄弟|同学|同事|室友)/.test(zh) && !/[和跟与]/.test(zh) ||
-    /\bmy (?:[a-z]+ ){0,2}(?:friend|roommate|coworker|colleague|classmate)\b/.test(en) && !/\b(?:i|we|me|us)\b/.test(en)
+  const firstSentence = en.split(/[.!?]/, 1)[0]
+  const friend = /(?:^|[^男女])(?:朋友|闺蜜|兄弟|同学|同事|室友)/.test(zh) && !/我(?:和|跟|与)|(?:和|跟|与)我/.test(zh) ||
+    /\bmy (?:[a-z]+ ){0,2}(?:friend|roommate|coworker|colleague|classmate)\b/.test(firstSentence) && !/\b(?:i|we|me|us)\b/.test(firstSentence)
   return (kind >= personal && friend ? aboutFriend : kinds[kind][2])[lang]
 }
 

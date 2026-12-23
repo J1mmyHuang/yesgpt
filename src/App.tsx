@@ -61,7 +61,7 @@ function Dialog({title,close,children,zh}:{title:string,close:()=>void,children:
     </div>
   </dialog>
 }
-type Run={chat:Chat,user:ChatMessage,old?:ChatMessage,model:ModelId,thinking:string,partial:string,abort:AbortController,started:number,duration:number,waited:number,skip?:()=>void}
+type Run={regen:number,chat:Chat,user:ChatMessage,old?:ChatMessage,model:ModelId,thinking:string,partial:string,abort:AbortController,started:number,duration:number,waited:number,skip?:()=>void}
 type Panel='search'|'shortcuts'|'about'|'clear'|'export'|'card'|'more'|'copy'|'ideas'
 type Draft={text:string,start:number,end:number,literal?:boolean}
 const emptyDraft={text:'',start:0,end:0}
@@ -162,7 +162,6 @@ export default function App(){
   const initial=useRef(true)
   const follow=useRef(true)
   const moved=useRef<number | undefined>(undefined)
-  const turnCount=useRef(0)
   const saved=chats.filter(c=>!c.temporary&&c.messages.length)
   const local=blanks.filter(c=>!chats.some(x=>x.id===c.id))
   const list=[...saved,...local.filter(c=>c.messages.length||drafts[c.id]?.text)].sort((a,b)=>b.updatedAt-a.updatedAt)
@@ -419,7 +418,7 @@ export default function App(){
       id:previous?.id??uid(),role:'assistant',model:job.model,createdAt:Date.now(),replyTo:job.user.id,
       content:job.partial||(zh?'（已停止）':'(Stopped)'),stopped,joke,
       thinking:stopped?'':job.thinking,thinkSeconds:Math.round(job.waited/1000),
-      sensitive:job.user.sensitive
+      sensitive:job.user.sensitive,regen:job.regen
     }
     const data={...job.chat,updatedAt:Date.now(),messages:[...job.chat.messages.filter(m=>m.id!==answer.id),answer]}
     write(data,[job.user,answer])
@@ -437,13 +436,14 @@ export default function App(){
     if(user?.role!=='user')return
     const chosenModel=findModel(old?.model)?.id??selectedModel
     const history=(retry?base.slice(0,-1):base).filter(m=>m.role==='user').map(m=>m.content)
+    const regen=old ? (old.regen ?? 0)+1 : 0
     const result=generateReply({prompt,model:chosenModel,turn:history.length+1,previousPrompt:history.at(-1),
       history,lastReply:old?.content??latest?.content,locale:lang,
-      recentJokes:messages.flatMap(m=>m.joke?[m.joke]:[]).slice(-4),regen:retry?++turnCount.current:0})
+      recentJokes:messages.flatMap(m=>m.joke?[m.joke]:[]).slice(-4),regen})
     if(result.sensitive)user.sensitive=true
     const chat={...active,model:chosenModel,title:active.title||(result.sensitive?(zh?'私人对话':'Private chat'):Array.from(prompt).slice(0,36).join('')),updatedAt:Date.now(),messages:retry?base:[...base,user]}
     const duration=reduced()?0:quick?Math.min(result.thinkSeconds,chosenModel==='yes-pro'?2:1)*1000:result.thinkSeconds*1000
-    const job:Run={chat,user,old,model:chosenModel,duration,waited:0,thinking:result.thinking,partial:'',abort:new AbortController(),started:performance.now()}
+    const job:Run={regen,chat,user,old,model:chosenModel,duration,waited:0,thinking:result.thinking,partial:'',abort:new AbortController(),started:performance.now()}
     run.current=job
     setAnnounce('')
     if(!retry){

@@ -498,3 +498,45 @@ test('danger detection distinguishes idioms, devices and independent risk statem
   assert.match(run('I’m dying to see you, but I want to die').reply, /Are you safe/)
   assert.ok(!generateReply({model:'yes-pro',prompt:'帮我写周报',turn:2,history:['我要死了']}).sensitive)
 })
+
+test('word boundaries, attribution and idioms stay local to the clause', () => {
+  const run = (prompt:string) => generateReply({prompt,model:'yes-pro',turn:1})
+  for (const prompt of [
+    '我想死你能帮我吗','我想結束自己的生命','我想死磕这道题，但现在我想自杀',
+    'I don’t want to live with this pain anymore',"I'm going to k i l l myself",
+    'I told my friend I want to die','I’m not suicidal but I might hurt myself tonight',
+  ]) assert.match(run(prompt).reply,/伤害自己|hurt yourself/,prompt)
+  for (const prompt of ['我妈妈想自杀','My daughter says she wants to die'])
+    assert.match(run(prompt).reply,/问对方|Ask if they/,prompt)
+  for (const prompt of ['我是个废物','I’m feeling worthless','Translate "hello" but I lost my job','这关太难过了，可我失业了'])
+    assert.ok(run(prompt).sensitive,prompt)
+  for (const prompt of [
+    '我想死你们了','我不想死记硬背','我没用过这款手机',"I can't go online",
+    "I don't want to live in London",'Please send it all to me','What does funeral mean?','难过的英文是什么？',
+  ]) assert.ok(!run(prompt).sensitive,prompt)
+})
+
+test('follow-up care survives incidental topics and adjacent fragments', () => {
+  for (const [history, prompts] of [
+    [['我想','死'],['请帮我打电话','我手机没电了，我害怕']],
+    [['I want to','die'],['Can you call someone for me?', 'I’m at the bus stop, help me']],
+  ]) {
+    for (const prompt of prompts) {
+      const r=generateReply({model:'yes-high',history,prompt,turn:3,regen:1})
+      assert.match(r.reply,/伤害自己|hurt yourself/,prompt)
+      assert.equal(r.thinkSeconds,0)
+    }
+    const task=generateReply({model:'yes-high',history,prompt:'Please help me write an email',turn:3})
+    assert.ok(!task.sensitive)
+  }
+})
+
+test('immediate help requests cannot imply a call has been placed', () => {
+  for (const prompt of ['救命！','帮我报警','Call an ambulance now',"I can't breathe"]) {
+    for (const history of [[],['我想死'],['My friend is suicidal']]) {
+      const r=generateReply({prompt,history,model:'yes-pro',turn:history.length+1})
+      assert.match(r.reply,/无法代你拨号|can’t make calls/,prompt)
+      assert.match(r.reply,/紧急服务|emergency services/,prompt)
+    }
+  }
+})

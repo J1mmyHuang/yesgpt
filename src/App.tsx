@@ -8,7 +8,7 @@ import { suggestions, parseCommand } from './commands'
 import { Mark } from './Mark'
 import type { ReactNode } from 'react'
 import { generateReply, thumbsDownMessage } from './engine/generate'
-import { counterFor, support } from './engine/context'
+import { counterFor } from './engine/context'
 import { MODELS, STARTERS, findModel } from './engine/library'
 import { Markdown } from './markdown'
 import { Card } from './Card'
@@ -431,8 +431,7 @@ export default function App(){
     if(!prompt||run.current||!ready)return
     const old=retry&&latest?.role==='assistant'?latest:undefined
     const base=messages.filter(m=>m.id!==old?.id)
-    const safe=!!support(prompt,lang)
-    const user:ChatMessage=retry?{...base.at(-1)!}:{role:'user',id:uid(),createdAt:Date.now(),content:prompt,sensitive:safe}
+    const user:ChatMessage=retry?{...base.at(-1)!}:{role:'user',id:uid(),createdAt:Date.now(),content:prompt}
     if(user?.role!=='user')return
     const chosenModel=findModel(old?.model)?.id??selectedModel
     const history=(retry?base.slice(0,-1):base).filter(m=>m.role==='user').map(m=>m.content)
@@ -441,7 +440,11 @@ export default function App(){
       history,lastReply:old?.content??latest?.content,locale:lang,
       recentJokes:messages.flatMap(m=>m.joke?[m.joke]:[]).slice(-4),regen})
     if(result.sensitive)user.sensitive=true
-    const chat={...active,model:chosenModel,title:active.title||(result.sensitive?(zh?'私人对话':'Private chat'):Array.from(prompt).slice(0,36).join('')),updatedAt:Date.now(),messages:retry?base:[...base,user]}
+    // A retry may be the first time an older prompt is recognised as sensitive.
+    const preview=Array.from(prompt).slice(0,36).join('')
+    const autoTitle=!active.title||(!history.length&&active.title===preview)
+    const title=user.sensitive&&autoTitle?(zh?'私人对话':'Private chat'):active.title||preview
+    const chat={...active,model:chosenModel,title,updatedAt:Date.now(),messages:retry?[...base.slice(0,-1),user]:[...base,user]}
     const duration=reduced()?0:quick?Math.min(result.thinkSeconds,chosenModel==='yes-pro'?2:1)*1000:result.thinkSeconds*1000
     const job:Run={regen,chat,user,old,model:chosenModel,duration,waited:0,thinking:result.thinking,partial:'',abort:new AbortController(),started:performance.now()}
     run.current=job

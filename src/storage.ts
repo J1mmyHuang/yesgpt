@@ -1,4 +1,5 @@
-import { repairParagraphs, support } from './engine/context'
+import { repairParagraphs } from './engine/context'
+import { support } from './engine/safety'
 import { MODELS, findModel } from './engine/library'
 import type { Chat, ChatMessage, ModelId, Theme } from './types'
 
@@ -61,12 +62,14 @@ function readLegacy(){
         if(m.role==='user'){
           last=m
           if(support(m.content,'en')) m.sensitive=true
+          if(m.sensitive && m===old.messages[0] && old.title===Array.from(m.content).slice(0,36).join(''))
+            old.title=/[\u3400-\u9fff]/.test(m.content)?'私人对话':'Private chat'
         }else{
           m.replyTo=last?.id
           m.content=repairParagraphs(m.content)
           if(last?.sensitive){
             m.sensitive=true
-            m.content=support(last.content,/[\u3400-\u9fff]/.test(last.content)?'zh':'en')!
+            m.content=support(last.content,/[\u3400-\u9fff]/.test(last.content)?'zh':'en')??m.content
             m.thinking=''
           }
         }

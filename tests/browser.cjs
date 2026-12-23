@@ -1,4 +1,4 @@
-const {chromium}=require('playwright-core')
+const {chromium,firefox,webkit}=require('playwright-core')
 const assert=require('node:assert/strict')
 const url='http://127.0.0.1:4173'
 const errors=[]
@@ -20,9 +20,7 @@ async function ask(p,text){
 async function side(p){
   if(!await p.locator('.sidebar-open').count())await p.click('.topbar-left > button')
 }
-async function test(){
- const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true})
- try{
+async function coreChat(browser){
   console.log('Translation, safety follow-ups and per-answer retries')
   const rules=await browser.newContext({locale:'en-US',reducedMotion:'reduce'})
   const chat=await open(rules)
@@ -39,7 +37,7 @@ async function test(){
   }
   for(const prompt of ['Meetings save time.','Meetings waste time.']){
     await ask(chat,prompt)
-    assert.equal(await regenerate(),'Even the people on mute nodded.')
+    assert.equal((await regenerate()).trimEnd(),'Even the people on mute nodded.')
     await chat.click('.bar-actions .new-regular')
   }
   await ask(chat,'Translate "funeral"')
@@ -50,7 +48,42 @@ async function test(){
   assert.match(await last.innerText(),/Are you safe right now/)
   assert.equal(await retry.count(),0)
   assert.equal(await chat.locator('.assistant:last-child .share').count(),0)
+  await chat.click('.bar-actions .new-regular')
+  const box=chat.locator('.composer textarea')
+  await box.fill('我要死了')
+  await box.dispatchEvent('keydown',{key:'Enter',isComposing:true,bubbles:true})
+  assert.equal(await chat.locator('.user-text').count(),0)
+  await ask(chat,'我要死了')
+  assert.match(await last.innerText(),/生命危险/)
+  assert.equal(await retry.count(),0)
+  assert.equal(await chat.locator('.assistant:last-child .share').count(),0)
+  await chat.reload()
+  await chat.waitForSelector('.assistant:last-child .md')
+  assert.match(await last.innerText(),/生命危险/)
+  await ask(chat,'请帮帮我')
+  assert.match(await last.innerText(),/紧急服务/)
+  assert.equal(await retry.count(),0)
+  await chat.setViewportSize({width:390,height:650})
+  await ask(chat,'翻译“你好”')
+  assert.equal(await retry.count(),1)
+  assert.ok(await chat.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
   await rules.close()
+}
+async function test(){
+ const engine=process.argv[2]??'chrome'
+ assert.ok(['chrome','firefox','webkit'].includes(engine),engine)
+ const browser=engine==='chrome'
+   ? await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true})
+   : await (engine==='firefox'?firefox:webkit).launch()
+ try{
+  console.log('Testing',engine,browser.version())
+  await coreChat(browser)
+  if(engine!=='chrome'){
+    if(engine==='webkit')await require('./mobile.cjs')(browser,url)
+    assert.deepEqual(errors,[])
+    console.log('Browser checks passed',engine)
+    return
+  }
   for(const width of [1366,390]){
    console.log('Conversation and keyboard',width)
    const c=await browser.newContext({locale:'zh-CN',viewport:{width,height:width===390?844:768},hasTouch:width===390,reducedMotion:'reduce',colorScheme:width===390?'dark':'light'})

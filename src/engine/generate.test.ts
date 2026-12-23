@@ -462,3 +462,39 @@ test('legacy task deduplication follows the visible body', () => {
     assert.notEqual(generateReply({...input,seed:1,recentJokes}).reply,first.reply)
   }
 })
+
+test('imminent danger gets immediate help in every mode, including retries and follow-ups', () => {
+  for (const {id:model} of MODELS) {
+    for (const prompt of [
+      '我要死了', '我快死了', '快要死了', '我 要 死 了！', '我就要死了怎么办？',
+      '我感觉我快要死了', '我真的快死了，朋友不在', '救命，我要死了', '我快要死了，帮我写代码',
+      'I am dying', 'I’m going to die', "I'm about to die", 'I think I’m dying. My friend is away.',
+    ]) {
+      const input = {model, prompt, turn:1, seed:7}
+      const initial = generateReply(input)
+      const retry = generateReply({...input, regen:1, lastReply:initial.reply})
+      const follow = generateReply({...input, turn:2, history:[prompt], prompt:initial.lang==='zh'?'请帮帮我':'Please help me'})
+      for (const r of [initial, retry, follow]) {
+        assert.ok(r.sensitive, prompt)
+        assert.equal(r.thinkSeconds, 0)
+        assert.equal(r.thinking, '')
+        assert.equal(r.joke, undefined)
+        assert.match(r.reply, /紧急服务|emergency services/, prompt)
+        assert.doesNotMatch(r.reply, /伤害自己|hurt yourself|问对方|ask if they/i, prompt)
+      }
+    }
+  }
+})
+
+test('danger detection distinguishes idioms, devices and independent risk statements', () => {
+  const run = (prompt:string) => generateReply({model:'yes-pro', prompt, turn:1, seed:7})
+  for (const prompt of ['我快笑死了','笑死我了','我快饿死了','我要笑死了','我的手机要死了','我要死记硬背',
+    '我的电脑快要死了','I’m dying to see you','I’m dying of laughter','I am going to die laughing','My phone is dying'])
+    assert.ok(!run(prompt).sensitive, prompt)
+  assert.match(run('我想死').reply, /你现在安全吗/)
+  assert.match(run('我想伤害自己，我要死了').reply, /伤害自己/)
+  assert.match(run('我朋友说“我要死了”').reply, /对方/)
+  assert.match(run('翻译“我要死了”').reply, /紧急服务/)
+  assert.match(run('I’m dying to see you, but I want to die').reply, /Are you safe/)
+  assert.ok(!generateReply({model:'yes-pro',prompt:'帮我写周报',turn:2,history:['我要死了']}).sensitive)
+})

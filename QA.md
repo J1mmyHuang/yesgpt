@@ -2,7 +2,7 @@
 
 ## 自动回归
 
-GitHub Actions 在主分支及 PR 上执行 Node 引擎测试、TypeScript 检查、Vite 构建，再用 Chrome 打开本地的生产构建。浏览器脚本位于 tests/browser.cjs，所有输入均为合成数据。测试在隔离浏览器上下文运行。
+GitHub Actions 在主分支及 PR 上执行 Node 引擎测试、TypeScript 检查、Vite 构建，再用 Chrome、Firefox 和 WebKit 打开本地的生产构建。三者都验证双语安全提示、求助追问、重新生成、刷新后的记录、输入法组合按键和窄屏布局。Chrome 跑完整交互套件，Chrome 和 WebKit 另测 iPhone、iPad 模拟场景。浏览器脚本位于 tests/browser.cjs，所有输入均为合成数据。测试在隔离浏览器上下文运行。
 
 - 对话规则覆盖安全回应、问句与否定、预设标点、话题回调、语言继承、六种模式和重试。
 - 桌面与手机视口验证草稿、撤销、临时聊天、输入法组合按键、菜单焦点和本地 PNG。

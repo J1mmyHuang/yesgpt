@@ -33,7 +33,7 @@ const kinds: Kind[] = [
       en: 'That hurts, and it makes sense that it does. Be gentle with yourself today. Eat something and get some rest.',
     }],
   [/被裁(?!剪|切)|失业(?!率|保险|金)|被(?:公司|老板)?(?:开除|辞退|炒鱿鱼)|被公司优化|丢了工作|工作(?:没|丢)了/,
-    /\b(?:got|was|been|were) (?:just )?(?:laid off|fired(?! up))\b|\blost my job\b|\bi'?a?m unemployed\b/, {
+    /\b(?:got|was|been|were) (?:just )?(?:laid off|fired(?! up))\b|\blost my job\b(?! (?:application|description|listing|posting)\b)|\bi'?a?m unemployed\b/, {
       zh: '这件事换谁都不好受。丢了工作，不等于你不够好。今天先缓一缓，明天再想下一步。',
       en: 'That’s a hard one. Losing a job doesn’t mean you weren’t good enough. Take today to breathe. The next step can wait until tomorrow.',
     }],
@@ -56,26 +56,31 @@ const aboutFriend: Record<Lang, string> = {
   en: 'It’s kind of you to think of them. You don’t need the perfect advice. Being there to listen already helps.',
 }
 
-// Only an explicit language task scopes out the words being translated.
+// Translation, pronunciation and definition requests can contain personal examples.
 // Keep the original prompt intact for support(), including quoted danger.
 export function isTranslation(prompt: string) {
   const s = prompt.normalize('NFKC').trim().toLowerCase()
-    .replace(/[“「『"][^“「『”」』"]*[”」』"]|'[^'\n]+'|‘[^‘’\n]+’/g, 'word')
-    .replace(/^(?:谢谢你?|多谢|thanks|thank you)[, ]+/, '').replace(/, *please[.!?]*$/, '')
-    .replace(/\s+/g, ' ').replace(/[。.!?]+$/, '')
-  if (/[。.!?;,；]/.test(s)) return false
+    .replace(/[“「『"][^“「『”」』"]*[”」』"]|‘[^‘’\n]+’|(^|[^a-z0-9])'[^'\n]+'/g, '$1word')
+    .replace(/’/g, "'").replace(/([^:])\r?\n/g, '$1.').replace(/\s+/g, ' ').replace(/[。.!?]+$/, '')
+    .replace(/^(?:谢谢你?|多谢|thanks|thank you)[, ]+/, '')
+    .replace(/[,。.!?] *(?:please|thanks|thank you|谢谢你?|多谢|(?:then )?give me an example)$/, '')
+  if (/[。.!?;,；]|\b(?:but|and) (?:i|my|we)\b|(?:但是?|可是)我/.test(s)) return false
   const request = s.replace(/^(?:(?:can|could|would) you )?(?:please )?/, '')
-  return /^(?:translate\b|how (?:do|would|can) (?:you|i) (?:say|translate) )/.test(request) ||
+  return /^(?:translate\b|(?:define|pronounce|spell) |how (?:do|would|can) (?:you|i) (?:say|translate|pronounce|spell) )/.test(request) ||
+    /^what (?:does|do) .{1,80} mean$|^what(?:'s| is) the (?:[a-z]+ word for .{1,80}|difference between \S+ and \S+)$/.test(request) ||
     /^what (?:is|does) .{1,80} (?:mean )?in (?:english|chinese|mandarin|french|german|spanish|japanese)$/.test(request) ||
     /^(?:请|麻烦)?(?:你)?(?:帮我|给我)?(?:翻译(?!工作|软件|行业|人员|公司|员)|译成|把.{1,120}(?:翻译|译成|译为|翻成))/.test(s) ||
-    /^.{1,80}(?:怎么翻译|怎么译|(?:用|的)?(?:英|中|日|法|德|西班牙)(?:语|文)怎么说|翻译成(?:英|中|日|法|德|西班牙)(?:语|文))$/.test(s)
+    /^(?:请)?解释.{1,40}的(?:意思|含义)$/.test(s) ||
+    /^.{1,80}(?:怎么翻译|怎么译|怎么读|是什么意思|(?:用|的)?(?:英|中|日|法|德|西班牙)(?:语|文)(?:怎么说|怎么表达|是什么)|翻译成(?:英|中|日|法|德|西班牙)(?:语|文))$/.test(s)
 }
 
 export function comfort(prompt: string, lang: Lang): string | undefined {
   if (isTranslation(prompt)) return
   const en = prompt.normalize('NFKC').toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ')
     .replace(/\b(?:not|never) (?:heartbroken|getting (?:a )?divorced?)\b/g, '')
-  const zh = en.replace(/[\s,，。.!！~…]/g, '')
+    .replace(/\b(?:request|order|payment|transaction|connection) got rejected\b/g, '#')
+  const zh = en.replace(/(?:请求|订单|支付|交易|连接)被拒绝?了|(?:[这那一\d]关|关卡)(?:也|真的)?(?:太|真|好|很|这么|那么)难过/g, '#')
+    .replace(/[\s,，。.!！~…]/g, '')
     .replace(/(?:没有?|不|别)(?:再|太|那么|会|要)?(?:被裁|想哭|失恋|分手|离婚|难过|伤心|难受|孤独|抑郁|去世|生病|发烧|住院|失业|崩溃)/g, '')
     .replace(/[他她]们(?:已经|刚|又|也|都)*(?:分手|离婚)/g, '')
   if (/(?:电影|小说|故事|剧|书|游戏|歌)(?:里|中)|\bin (?:the|this|a) (?:movie|film|book|novel|story|game|song|show)\b/.test(en)) return

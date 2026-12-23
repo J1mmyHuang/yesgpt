@@ -23,6 +23,7 @@ export interface ChatMessage {
   replyTo?: string
   joke?: string
   stopped?: boolean
+  regen?: number
 }
 
 export interface Chat {

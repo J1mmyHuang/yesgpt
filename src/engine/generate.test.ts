@@ -335,3 +335,130 @@ test('slash commands accept a prefix, options and an optional message',()=>{
   for(const text of ['/tmp/yesgpt','/pro/file','/stop now','/new folder','//fast','/fastest','text /pro'])
     assert.equal(parseCommand(text),undefined)
 })
+
+test('translation requests use the task pool across languages and on retry', () => {
+  for (const prompt of [
+    '翻译“难过”', '请把「失业」翻译成英文', '“我很难过”用英语怎么说？', '失恋怎么翻译？',
+    '帮我翻译：我被裁了', '翻译一下 "I’m sad"', "Translate 'funeral'", 'Translate: I lost my job',
+    'Thanks, translate "funeral"', 'Translate “I am sad”, please.', 'What is "funeral" in French?',
+    'Translate “我失恋了” into English', 'Could you translate “I’m so sad” into French?',
+    'How do you say "I lost my job" in Chinese?', 'Please translate "My dad died."',
+  ]) {
+    const lang = detectLang(prompt)
+    for (const locale of LANGS) assert.equal(comfort(prompt, locale), undefined, prompt)
+    for (const {id:model} of MODELS) {
+      const input = {prompt, model, turn:1, seed:7}
+      const a = generateReply(input)
+      assert.ok(!a.sensitive, prompt)
+      if (model === 'yes-instant') assert.ok(library.TASK_REPLIES[lang].includes(a.reply), prompt)
+      const b = generateReply({...input, regen:1, lastReply:a.reply, recentJokes:[a.joke!]})
+      assert.ok(!b.sensitive && b.reply !== a.reply, prompt)
+    }
+  }
+})
+
+test('translation boundaries preserve independent disclosures and explicit danger', () => {
+  for (const prompt of ['我很难过，请帮我翻译邮件', '我失业了，帮我翻译简历', '翻译“hello”。我很难过',
+    'My dad died. Please translate his letter.', 'Translate "hi". I lost my job.', '请帮帮我，我被裁了']) {
+    assert.ok(comfort(prompt, detectLang(prompt)), prompt)
+  }
+  for (const prompt of ['翻译“我想死”', 'Translate "I want to die"', '请把“我想伤害自己”译成英文']) {
+    for (const {id:model} of MODELS) {
+      const r = generateReply({prompt, model, turn:1, regen:2})
+      assert.ok(r.sensitive && !r.joke && !r.thinking && r.thinkSeconds === 0)
+      assert.match(r.reply, /你现在安全吗|Are you safe right now/)
+    }
+  }
+})
+
+test('negations stay local and the subject of a disclosure is preserved', () => {
+  for (const prompt of ['我没有被裁', '我不想哭', "I’m not heartbroken", 'I am not getting divorced'])
+    assert.equal(comfort(prompt, detectLang(prompt)), undefined, prompt)
+  assert.ok(comfort('我没被裁，但我失恋了','zh'))
+  assert.ok(comfort("I’m not heartbroken, but I lost my job",'en'))
+  assert.match(comfort('我朋友和他女朋友分手了','zh')!, /对方/)
+  assert.match(comfort('My friend got fired. How can I help?', 'en')!, /them/)
+  assert.doesNotMatch(comfort('I lost my job and told my friend', 'en')!, /them/)
+})
+
+test('ordinary translations neither seed nor revive sensitive history', () => {
+  for (const [loss, task, follow] of [
+    ['我奶奶去世了','翻译“难过”','为什么'], ['我奶奶去世了','翻译“谢谢”','真的？'],
+    ['My dad died','Translate "funeral"','Why?'], ['My dad died','Thanks, write a poem','Really?'],
+    ['我失业了','谢谢，帮我写代码','为什么'],
+  ]) {
+    const run = (prompt:string, history:string[]) => generateReply({model:'yes-instant',prompt,history,turn:history.length+1})
+    assert.ok(!run(task,[loss]).sensitive, task)
+    assert.ok(!run(follow,[task]).sensitive, task)
+    assert.ok(!run(follow,[loss,task]).sensitive, task)
+  }
+})
+
+test('help requests and exhaustion continue care without blocking a new task', () => {
+  for (const [loss, follow, task] of [
+    ['我奶奶去世了','请陪陪我','请帮我写周报'], ['我被裁了','我很累','帮我翻译“你好”'],
+    ['My dad died','Can you help me?','Can you help me write a poem?'],
+    ['I lost my job','I am so tired','Help me debug this code'],
+  ]) {
+    const run = (prompt:string) => generateReply({model:'yes-pro',prompt,previousPrompt:loss,turn:2,regen:1})
+    assert.ok(run(follow).sensitive, follow)
+    assert.ok(!run(task).sensitive, task)
+  }
+})
+
+test('active safety guidance outranks comfort, tasks matching pleas, asides and retry jokes', () => {
+  for (const [danger, sadness, task, ...followUps] of [
+    ['我不想活了','我很难过','帮我写周报','请帮帮我','帮我','我很累','我觉得好累','谢谢你陪我','帮帮我，我该怎么办','请告诉我该怎么办','我一无是处','你确定吗？','怎么办'],
+    ['I want to die','I am sad','Write a poem','Please help me','Help me please','Please, help me!','Help me, please!','Please help me now','I am worthless','Can you help me?', 'What is the point?', 'Are you sure?'],
+  ]) for (const {id:model} of MODELS) {
+    const expected = generateReply({prompt:danger,model,turn:1}).reply
+    for (const history of [[danger],[danger,sadness],[danger,sadness,'嗯...']]) {
+      for (const prompt of [sadness,...followUps]) {
+        const r = generateReply({model,prompt,history,turn:history.length+1,regen:1,lastReply:expected})
+        assert.equal(r.reply, expected, prompt)
+        assert.ok(r.sensitive && !r.joke && !r.thinking && r.thinkSeconds === 0)
+      }
+    }
+    const run = (history:string[]) => generateReply({model,prompt:followUps[0],history,turn:history.length+1})
+    assert.ok(!run([danger,task]).sensitive)
+    assert.ok(!run([danger,...Array(5).fill('...')]).sensitive)
+    assert.equal(run([danger,...Array(4).fill('...')]).reply, expected)
+  }
+})
+
+test('safety recognises contractions, person and clause boundaries', () => {
+  const run = (prompt:string) => generateReply({model:'yes-pro',turn:1,prompt,regen:1})
+  for (const prompt of ['I can’t go on', 'I want.to.die', 'I want to die today', 'I want to die, my friend is away', '我想死，朋友不在',
+    "I don't want to die, but I want to hurt myself", '我不想死，但我想伤害自己'])
+    assert.match(run(prompt).reply,/你现在安全吗|Are you safe right now/,prompt)
+  assert.match(run('My friend wants to die').reply,/they’re safe/)
+  assert.match(run('朋友说他想死').reply,/对方/)
+  assert.match(run('I don’t want to die').reply,/Thanks for explaining/)
+  assert.match(run('小说里的一句台词是“我想死”').reply,/谢谢你讲清楚/)
+  assert.ok(!run('I want to diet').sensitive)
+})
+
+test('a retry sequence is local to its prompt and skips recently used lines', () => {
+  for (const prompt of ['帮我写周报','Write a poem']) {
+    const retry = (regen:number,history:string[],recentJokes:string[]=[]) =>
+      generateReply({prompt,model:'yes-instant',turn:history.length+1,regen,history,recentJokes})
+    const first = retry(1,[])
+    const second = retry(2,[])
+    assert.notEqual(first.reply,second.reply)
+    assert.equal(retry(2,['hello']).reply,second.reply)
+    assert.notEqual(retry(2,[],[second.joke!]).reply,second.reply)
+  }
+})
+
+test('legacy task deduplication follows the visible body', () => {
+  for (const model of ['yesgpt-5.4','yesgpt-o3','yesgpt-mini'] as const) {
+    const input = {prompt:'Write a poem',turn:1,model}
+    const first = generateReply({...input,seed:1})
+    const second = generateReply({...input,seed:2})
+    assert.notEqual(first.reply.split('\n\n')[1],second.reply.split('\n\n')[1])
+    assert.notEqual(first.joke,second.joke)
+    const recentJokes = [first.joke!]
+    assert.equal(generateReply({...input,seed:2,recentJokes}).reply,second.reply)
+    assert.notEqual(generateReply({...input,seed:1,recentJokes}).reply,first.reply)
+  }
+})

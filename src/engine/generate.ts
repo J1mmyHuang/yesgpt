@@ -1,6 +1,6 @@
 import { aside } from './aside.ts'
-import { comfort, stayGentle } from './comfort.ts'
-import { badNews, contextualReply, support } from './context.ts'
+import { isTranslation, stayGentle } from './comfort.ts'
+import { careFor, contextualReply, support } from './context.ts'
 import type { Archetype, GenerateInput, GenerateResult, Lang } from '../types'
 import { detectIntent, detectLang, hashString, pick } from './detect.ts'
 import {
@@ -45,17 +45,17 @@ function intentBody(intent: GenerateResult['intent'], lang: Lang, seed: number, 
 }
 
 export function generateReply(input: GenerateInput): GenerateResult {
+  const history = input.history?.length ? input.history : input.previousPrompt ? [input.previousPrompt] : []
+  const previous = input.previousPrompt ?? history.at(-1)
   const lang = /[a-z\u3400-\u9fff]/i.test(input.prompt) ? detectLang(input.prompt) :
-    (input.previousPrompt && /[a-z\u3400-\u9fff]/i.test(input.previousPrompt)
-      ? detectLang(input.previousPrompt) : input.locale ?? 'en')
-  const safe = support(input.prompt,lang) ?? (input.previousPrompt && /^(真的|你确定吗?|确定吗?|are you sure|你真的确定吗|是的|对|怎么办|我该怎么办|想|嗯|是|yes|help|really|what now|how)[?？!！。]*$/i.test(input.prompt.trim()) ? support(input.previousPrompt,lang) : undefined)
+    (previous && /[a-z\u3400-\u9fff]/i.test(previous) ? detectLang(previous) : input.locale ?? 'en')
   const seed =
     input.seed ??
     hashString(`${input.prompt}|${input.turn}|${input.model}|${input.lastReply ?? ''}|${input.regen ?? 0}`)
-  const news = badNews(input.prompt, input.history ?? (input.previousPrompt ? [input.previousPrompt] : []), lang)
-  const care = safe ?? comfort(input.prompt,lang) ?? (news && (support(news,lang) ?? stayGentle(input.prompt,lang,seed,input.lastReply)))
+  const care = careFor(input.prompt, history, lang, () => stayGentle(input.prompt,lang,seed,input.lastReply))
   if (care) return {lang, intent:'default', archetype:'hype', thinking:'', reply:care, thinkSeconds:0, sensitive:true}
-  const intent = detectIntent(input.prompt)
+  const translating = isTranslation(input.prompt)
+  const intent = translating ? 'default' : detectIntent(input.prompt)
   const archetype = ARCHETYPE_ORDER[(seed + input.turn) % ARCHETYPE_ORDER.length]
   const escalationIndex = Math.min(Math.max(input.turn - 1, 0), ESCALATION[lang].length - 1)
   const escalation = ESCALATION[lang][escalationIndex]
@@ -67,8 +67,7 @@ export function generateReply(input: GenerateInput): GenerateResult {
     ? lang==='zh' ? '刚才你说反过来的时候，我就觉得你很有道理。现在更有道理了。' :
       'I agreed when you said the opposite, too. This version is even better.'
     : ''
-  const previous = input.previousPrompt ?? input.history?.at(-1)
-  if (intent==='default' && !starter && !(previous && support(previous,lang))) {
+  if (!translating && intent==='default' && !starter && !(previous && support(previous,lang))) {
     const beat=aside(input,lang,seed)
     if(beat) return {lang,intent,archetype,thinking,...beat,thinkSeconds:thinkSecondsFor(input.model,seed)}
   }
@@ -80,13 +79,14 @@ export function generateReply(input: GenerateInput): GenerateResult {
     : [opener, body, extra].filter(Boolean).join('\n\n')
 
   const zh = lang === 'zh'
-  const context = !starter && intent === 'default' ? contextualReply(input, lang, seed) : undefined
+  const context = !translating && !starter && intent === 'default' ? contextualReply(input, lang, seed) : undefined
   if (context) reply = context
   const point = starter || context ? reply : intent === 'default' ? opener : body
-  const prompts = input.history ?? (input.previousPrompt ? [input.previousPrompt] : [])
   const short = /^(再短|短一点|简短|shorter|briefly)/.test(canonical(input.prompt))
   const monday = /周一.*放假|monday.*off/i.test(input.prompt)
-  const core = intent==='default' && !starter && !context ? pick(TASK_REPLIES[lang],seed,5) : point
+  // Legacy tasks render the archetype body. Deduplicate what the user actually saw.
+  const taskBody = input.model.startsWith('yesgpt-') ? body : pick(TASK_REPLIES[lang],seed,5)
+  const core = intent==='default' && !starter && !context ? taskBody : point
   if (input.model === 'yes-instant') reply = core
   else if (input.model === 'yes-high') {
     reply = monday && context ? core : pick(HIGH_INTROS[lang],seed,6)+'\n\n'+core
@@ -104,7 +104,7 @@ export function generateReply(input: GenerateInput): GenerateResult {
     if (/奶茶|加冰|去冰|milk tea|boba/i.test(input.prompt)) alternatives.unshift(zh?'我问了吸管。它说不管怎么点，它都站你这杯。':'The straw is taking your side of the cup.')
     if (/开会|会议|meeting/i.test(input.prompt)) alternatives.unshift(zh?'这条建议当场通过，连静音的人都点了头。':'Even the people on mute nodded.')
     if (/睡觉|睡眠|sleep/i.test(input.prompt)) alternatives.unshift(zh?'连枕头都点头了。它平时只负责接住你的头。':'Even your pillow nodded.')
-    const index = (input.regen ?? 0)===1 ? 0 : (input.regen ?? 0)+prompts.length
+    const index = input.regen ? input.regen - 1 : history.length
     for(let i=0;i<alternatives.length;i++){
       const next=alternatives[(index+i)%alternatives.length]
       const nextId=hashString(next).toString(36)

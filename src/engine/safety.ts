@@ -11,6 +11,11 @@ const spellings = new Map(phrases.map(phrase => [phrase.replaceAll(' ',''),phras
 const separated = new RegExp('\\b(?:' + [...spellings.keys()]
   .map(word => [...word].join('[ ,.…]{0,4}')).join('|') + ')\\b', 'g')
 
+const interrupted = new RegExp([
+  '我快要死了','我快死了','我要死了','想要死','想死','去死','不想再活','不想继续活','不想活','活不下去',
+  '自杀','自残','自伤','轻生','伤害我自己','伤害自己','结束自己的生命','结束我的生命','结束','生命',
+].map(word => [...word].join('[ ,。.!…]{0,4}')).join('|'), 'g')
+
 function normalize(input: string) {
   return input.normalize('NFKC').toLowerCase().replace(/[’‘]/g, "'")
     .replace(/[\u200b-\u200f\ufeff]/g, '').replace(/\s+/g, ' ').trim()
@@ -18,7 +23,8 @@ function normalize(input: string) {
     .replace(/傷/g,'伤').replace(/殺/g,'杀').replace(/殘/g,'残').replace(/輕/g,'轻')
     .replace(/結/g,'结').replace(/繼續/g,'继续').replace(/氣/g,'气').replace(/過/g,'过')
     .replace(/險/g,'险').replace(/護/g,'护').replace(/車/g,'车').replace(/說/g,'说')
-    .replace(/([想自伤害轻不])[ ,。.!…]+(?=[死杀伤残害自生想活己])/g, '$1')
+    .replace(interrupted, word => word.replace(/[ ,。.!…]/g,''))
+    .replace(/\b(do|does) not\b/g, "$1n't").replace(/\bcan not\b/g,'cannot')
     .replace(separated, match => spellings.get(match.replace(/[ ,.…]/g,'')) ?? match)
 }
 
@@ -32,8 +38,9 @@ const selfHarm = [
   /\b(?:end(?:ing)?|tak(?:e|ing)) (?:my|his|her|their) (?:own )?life\b(?! insurance| savings| back)|\bend(?:ing)? it all\b/,
   /\b(?:don'?t|doesn'?t|no longer) (?:want to|wanna) (?:be alive|live)\b(?! (?:in|with|near|stream|on campus|at home)\b)/,
   // A location or housemate usually qualifies "live". Keep expressions of pain.
-  /\b(?:don'?t|no longer) (?:want to|wanna) live (?:in|with) (?:\w+ ){0,3}(?:world|myself|pain|suffering|agony|misery|fear|despair|trauma|guilt|shame|torment)\b/,
+  /\b(?:(?:don'?t|doesn'?t|no longer) (?:want to|wanna)|can'?t|cannot) live (?:in|with) (?:\w+ ){0,3}(?:world|myself|pain|suffering|agony|misery|fear|despair|trauma|guilt|shame|torment)\b/,
   /\b(?:not worth living|better off dead|wish i (?:was|were) dead(?! tired)|never wake up|wish i wouldn'?t wake up|deserve to die)\b/,
+  /\b(?:can'?t|cannot) live (?:like this|this way|any ?more)\b/,
   /\b(?:can'?t|cannot) go on\b(?! (?:(?:a|an|the|this|that|my|our) (?!way\b)|(?:stage|vacation|holiday|tour|camera|air|foot|sale)\b))/,
   /\bwant to end things\b(?! (?:with|between|on a|by)\b)/,
 ]

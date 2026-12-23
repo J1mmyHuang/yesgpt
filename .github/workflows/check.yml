@@ -20,18 +20,27 @@ jobs:
       - run: npm test
       - run: npm ci
       - run: npm run build
-      - name: Exercise the production bundle in Chrome
+      - name: Install browser test dependencies
         run: |
           npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
-          python3 -m http.server 4173 --bind 127.0.0.1 --directory dist >/dev/null 2>&1 &
-          server=$!
-          trap 'kill "$server"' EXIT
-          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/browser.cjs
-      - name: Verify the mobile layout in WebKit
-        run: |
           export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
-          node "$NODE_PATH/playwright-core/cli.js" install --with-deps webkit
+          echo "NODE_PATH=$NODE_PATH" >> "$GITHUB_ENV"
+          node "$NODE_PATH/playwright-core/cli.js" install --with-deps firefox webkit
+      - name: Exercise the production bundle in Chrome
+        run: |
           python3 -m http.server 4173 --bind 127.0.0.1 --directory dist >/dev/null 2>&1 &
           server=$!
           trap 'kill "$server"' EXIT
-          node -e 'require("playwright-core").webkit.launch().then(async b=>{try{await require("./tests/mobile.cjs")(b,"http://127.0.0.1:4173")}finally{await b.close()}})'
+          node tests/browser.cjs chrome
+      - name: Verify chat and safety flows in Firefox
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory dist >/dev/null 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          node tests/browser.cjs firefox
+      - name: Verify chat and mobile layout in WebKit
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory dist >/dev/null 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          node tests/browser.cjs webkit

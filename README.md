@@ -141,7 +141,7 @@ Open the URL printed by Vite, usually [localhost:5173](http://localhost:5173/).
 | `npm run build` | Type-check and build the static site into `dist/` |
 | `npm run preview` | Preview the production build |
 
-[GitHub Actions](./.github/workflows/check.yml) checks the engine, builds the site and runs browser tests in Chrome and WebKit. See [QA.md](./QA.md) for manual checks. Deploy the contents of `dist/` to a static host. The live site builds from `main` on Cloudflare Pages.
+[GitHub Actions](./.github/workflows/check.yml) checks the engine, builds the site and runs browser tests in Chrome, Firefox and WebKit. See [QA.md](./QA.md) for manual checks. Deploy the contents of `dist/` to a static host. The live site builds from `main` on Cloudflare Pages.
 
 ## License
 

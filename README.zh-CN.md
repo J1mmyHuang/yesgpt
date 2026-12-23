@@ -148,7 +148,7 @@ npm run dev
 | `npm run build` | 类型检查并构建静态站点 |
 | `npm run preview` | 本地预览构建结果 |
 
-[GitHub Actions](./.github/workflows/check.yml) 检查回复逻辑和生产构建，并在 Chrome 和 WebKit 中测试交互。真机检查见 [QA.md](./QA.md)。自行部署时将 `dist/` 目录内容发布到静态托管服务即可。线上站点由 Cloudflare Pages 从 `main` 构建。
+[GitHub Actions](./.github/workflows/check.yml) 检查回复逻辑和生产构建，并在 Chrome、Firefox 和 WebKit 中测试交互。真机检查见 [QA.md](./QA.md)。自行部署时将 `dist/` 目录内容发布到静态托管服务即可。线上站点由 Cloudflare Pages 从 `main` 构建。
 
 ## 许可
 

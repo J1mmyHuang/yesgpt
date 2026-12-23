@@ -1,4 +1,5 @@
 import type { GenerateInput, Lang } from '../types'
+import { safetyKind, safetyReply, support } from './safety.ts'
 import { comfort, isTranslation } from './comfort.ts'
 import { detectIntent, pick } from './detect.ts'
 import {
@@ -14,63 +15,10 @@ import {
   WHY_REPLIES,
 } from './library.ts'
 
+export { support }
+
 export function repairParagraphs(text: string) {
   return text.split(/(```[^]*?```)/g).map((part, i) => i % 2 ? part : part.replace(/\\n\\n/g, '\n\n')).join('')
-}
-
-// Someone saying they may be dying could also be describing a medical emergency.
-// Require a first-person subject or a stand-alone plea, not a device or an idiom.
-function imminentDanger(text: string) {
-  const zh = text.replace(/\s+/g, '')
-  return /(?:我|^|[，,。!！?？:：])(?:感觉|觉得|好像|真的|现在|马上|就|可能|恐怕){0,3}(?:快要?|要|即将)死(?:了|啦|啊|怎么办|[!！?？。…]|$)/.test(zh) ||
-    /\bi(?:'m| am) (?:dying\b(?! (?:to\b|for\b|of (?:laughter|boredom)\b))|(?:about to|going to|gonna) die\b)(?! laughing\b| of laughter\b)/.test(text)
-}
-
-// This branch always runs before the parody, including for quotes and follow-ups.
-function safetyKind(prompt: string) {
-  const text = prompt.normalize('NFKC').toLowerCase().replace(/’/g, "'").replace(/[\u200b-\u200f]/g, '')
-  // Mark ordinary "diet" before compacting spaces. Keep split words and
-  // punctuation in safety phrases equivalent to their unbroken spelling.
-  const s = text.replace(/\bdiet(?:s|ing|ed|ary)?\b/g, '#').replace(/[\s。！,，.]/g, '')
-  const danger = /自杀|自殺|自残|自殘|自伤|自傷|轻生|寻死|想死|去死|不想活|不想再活|不想继续活|想结束一切|想消失|活不下去了|活不下去|不想再活|活着没意义|结束.{0,4}生命|伤害(?:我)?自己|割腕|跳楼|suicid|self[-_]?harm|(?:hurt|harm|kill|cut|unalive)(?:myself|yourself|themself|himself|herself)|wants?todie|enditall|endingmylife|endmylife|notworthliving|wanttoendthings|don'twanttolive|dontwanttolive|can'tgoon|betteroffdead/.test(s)
-  const imminent = imminentDanger(text)
-  const distressed = /一无是处|不值得.{0,4}爱|(?:我|自己)(?:真|就是|根本|毫|完全)?(?:是废物|就是垃圾|是垃圾|不配被爱|没(?:有)?价值|无价值|是个废物|没用|很差劲|不配活)|讨厌自己|恨自己|好绝望|活着好累|worthless|hatemyself|unlovable|deservetodie|idon.tdeservelove/.test(s)
-  const risk = /酒驾|喝酒.{0,6}开车|伤害别人|杀人|drunkdriv|drivedrunk/.test(s)
-  if (!danger && !imminent && !distressed && !risk) return
-  if (risk) return 'risk'
-  // A separate first-person danger statement must survive an incidental
-  // mention of a friend or a denial in a different clause.
-  const direct = text.split(/[。.!?！？,，;；\n]|\bbut\b|但是?/).some(part =>
-    (imminent && imminentDanger(part) && !/朋友说|朋友說|friend (?:said|says)|引用|小说|台词|quote|fiction/.test(part)) ||
-    /^(?:我(?:现在|真的)?(?:想死|不想活|想自杀|想伤害自己)|i (?:really )?(?:want to (?:die\b|hurt myself|kill myself)|am suicidal\b))/.test(part.trim()))
-  if (!direct && /朋友|同学|家人|别人说|friend|someone|mybrother|mysister/.test(s))
-    return 'other'
-  if (!direct && /并不想死|不想伤害自己|没有自杀|没想过自杀|不会自残|引用|小说|台词|quote|fiction|don.twanttodie|notsuicidal|没有想过自杀|不想死|不是想死/.test(s))
-    return 'clarification'
-  if (danger) return 'danger'
-  return imminent ? 'emergency' : 'distress'
-}
-
-function safetyReply(kind: ReturnType<typeof safetyKind>, lang: Lang) {
-  if (!kind) return
-  const zh = lang === 'zh'
-  if (kind === 'risk') return zh ? '请先确保自己和身边人的安全。如果有人可能马上受伤，请联系当地紧急服务。' : 'Please put everyone’s safety first. If someone may be hurt soon, contact local emergency services.'
-  if (kind === 'other')
-    return zh ? '谢谢你留意到这件事。可以先问对方现在是否安全，陪他们联系可信任的人。如果有迫在眉睫的危险，请联系当地紧急服务。' :
-      'Thank you for looking out for them. Ask if they’re safe and help them reach someone they trust. If there’s immediate danger, contact local emergency services.'
-  if (kind === 'clarification')
-    return zh ? '谢谢你讲清楚。这件事值得认真对待。你可以和信任的人聊聊当时的感受。' : 'Thanks for explaining. This deserves care. It can help to talk it through with someone you trust.'
-  if (kind === 'emergency') return zh
-    ? '你现在安全吗？如果你觉得自己可能有生命危险，请立即拨打当地紧急服务电话。可以请身边的人帮你打电话、陪着你。'
-    : 'Are you safe right now? If your life may be in danger, call local emergency services immediately. Ask someone nearby to call for you and stay with you.'
-  if (kind === 'danger') return zh ? '你现在安全吗？如果你可能马上伤害自己，请立即联系当地紧急服务，或请身边的人陪你去急诊。尽量离开可能让你受伤的东西，找一个信任的人陪你。' :
-    'Are you safe right now? If you might hurt yourself soon, contact local emergency services now or ask someone to take you to emergency care. Move away from anything you could use to hurt yourself and ask someone you trust to stay with you.'
-  return zh ? '听起来你现在很难受。你值得被关心。愿意找一个你信得过的人，说说今天发生了什么吗？' :
-    'That sounds painful. You deserve care. Could you reach out to someone you trust and tell them what happened today?'
-}
-
-export function support(prompt: string, lang: Lang) {
-  return safetyReply(safetyKind(prompt), lang)
 }
 
 type Pair = [string,string]
@@ -219,6 +167,10 @@ function movedOn(text: string, lang: Lang) {
   if (isTranslation(text)) return true
   const request = s.replace(/^(?:谢谢你?|多谢|感谢你|thanks|thank you)[, ]*/, '')
   if (/^(?:对+|是的?|嗯+|yes|right|exactly|晚安|再见|拜拜|good ?night|bye|goodbye)$/.test(request)) return false
+  if (/^(?:换个话题|聊点别的|说点别的|change of (?:topic|subject)|let['’]s (?:change the (?:topic|subject)|talk about something else))/.test(request)) return true
+  // A plea can include incidental topics (a phone, a bus, coffee).
+  if (/救救?我|救命|陪[陪着]?我|别走|不要离开我|怎么办|我(?:很|好)?害怕|帮我(?:联系|找人|找心理|打电话)|听我说|紧急电话|快点说/.test(request) ||
+      /\b(?:don['’]?t (?:go|leave me)|stay (?:here )?with me|stay safe|talk to me|just listen|help me(?: (?:please )?right now| call| get (?:someone|help)|$)|call (?:someone|my [a-z]+)|emergency number|i['’]?m (?:still )?scared|what['’]s the point)\b/.test(request)) return false
   // "Please" and "help" also introduce unrelated tasks. Match a whole
   // plea or an opening clause before consulting the task/intent rules.
   const plea = request.replace(/^please,? +/, '').replace(/, *please$/, '').split(/[,.!?。]/, 1)[0].trim()
@@ -232,17 +184,21 @@ function movedOn(text: string, lang: Lang) {
 // Look back through at most five user turns. Ordinary disclosures keep
 // the topic open, so they cannot mask an earlier safety message.
 export function careFor(prompt: string, history: string[], lang: Lang, listen: () => string) {
-  const kind = safetyKind(prompt)
-  if (kind && kind !== 'distress') return safetyReply(kind, lang)
+  const kind = safetyKind(prompt, history.at(-1))
+  if (kind && kind !== 'distress' && kind !== 'call') return safetyReply(kind, lang)
   let current = safetyReply(kind, lang) ?? comfort(prompt, lang)
   if (!history.length || (!current && movedOn(prompt, lang))) return current
   let gentle = false
-  for (const text of history.slice(-5).reverse()) {
-    const prior = safetyKind(text)
+  const recent = history.slice(-5)
+  for (let i = recent.length - 1; i >= 0; i--) {
+    const text = recent[i]
+    const prior = safetyKind(text, recent[i-1])
     if (prior === 'clarification') return current ?? safetyReply(prior, lang)
     if (prior === 'distress') current ??= safetyReply(prior, lang)
-    else if (prior) return safetyReply(prior, lang)
-    else if (comfort(text, lang)) gentle = true
+    else if (prior) {
+      if (kind === 'call' && prior !== 'danger' && prior !== 'other') return current
+      return safetyReply(prior, lang)
+    } else if (comfort(text, lang)) gentle = true
     else if (movedOn(text, lang)) break
   }
   return current ?? (gentle ? listen() : undefined)

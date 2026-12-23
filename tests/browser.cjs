@@ -26,6 +26,16 @@ async function coreChat(browser){
   const chat=await open(rules)
   const retry=chat.getByRole('button',{name:'Regenerate',exact:true})
   const last=chat.locator('.md').last()
+  const title=chat.locator('.chat-item.active .chat-item-main')
+  async function checkActions(count){
+    assert.equal(await retry.count(),count,'regenerate on latest reply')
+    assert.equal(await chat.locator('.assistant:last-child .share').count(),count,'share on latest reply')
+  }
+  async function checkPrivateReply(){
+    assert.match(await last.innerText(),/紧急服务/)
+    assert.equal(await title.textContent(),'Private chat')
+    await checkActions(0)
+  }
   async function regenerate(){
     const before=await last.innerText()
     await retry.click()
@@ -46,8 +56,13 @@ async function coreChat(browser){
   await ask(chat,'I want to die')
   await ask(chat,'Please help me')
   assert.match(await last.innerText(),/Are you safe right now/)
-  assert.equal(await retry.count(),0)
-  assert.equal(await chat.locator('.assistant:last-child .share').count(),0)
+  await checkActions(0)
+  for(const prompt of ['Please send it all to me','我没用过 Firefox']){
+    await chat.click('.bar-actions .new-regular')
+    await ask(chat,prompt)
+    assert.equal(await title.textContent(),prompt)
+    await checkActions(1)
+  }
   await chat.click('.bar-actions .new-regular')
   const box=chat.locator('.composer textarea')
   await box.fill('我要死了')
@@ -55,17 +70,22 @@ async function coreChat(browser){
   assert.equal(await chat.locator('.user-text').count(),0)
   await ask(chat,'我要死了')
   assert.match(await last.innerText(),/生命危险/)
-  assert.equal(await retry.count(),0)
-  assert.equal(await chat.locator('.assistant:last-child .share').count(),0)
+  await checkPrivateReply()
+  await ask(chat,'请帮帮我')
+  await checkPrivateReply()
+  await chat.click('.bar-actions .new-regular')
+  await ask(chat,'我感觉自己快要死了')
+  await checkPrivateReply()
   await chat.reload()
   await chat.waitForSelector('.assistant:last-child .md')
-  assert.match(await last.innerText(),/生命危险/)
-  await ask(chat,'请帮帮我')
-  assert.match(await last.innerText(),/紧急服务/)
-  assert.equal(await retry.count(),0)
+  await checkPrivateReply()
+  await ask(chat,'帮我叫救护车')
+  await checkPrivateReply()
+  assert.match(await last.innerText(),/无法代你拨号/)
   await chat.setViewportSize({width:390,height:650})
   await ask(chat,'翻译“你好”')
-  assert.equal(await retry.count(),1)
+  await checkActions(1)
+  assert.equal(await title.textContent(),'Private chat')
   assert.ok(await chat.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
   await rules.close()
 }
@@ -319,6 +339,19 @@ async function test(){
   assert.equal(await l.locator('.user-text').count(),0)
   assert.equal(await l.inputValue('textarea'),'')
   await legacy.close()
+
+  // A stored sensitive flag can come from prior context, not the current phrase.
+  const oldChat=await browser.newContext({locale:'en-US',reducedMotion:'reduce'})
+  const imported=await open(oldChat,()=>{
+    localStorage.setItem('yesgpt-chats',JSON.stringify([{id:'older',title:'Please help me',createdAt:1,updatedAt:3,model:'yes-instant',messages:[
+      {id:'q',role:'user',content:'Please help me',sensitive:true,createdAt:2},
+      {id:'r',role:'assistant',content:'A saved reply',model:'yes-instant',sensitive:true,createdAt:3}
+    ]}]))
+  })
+  assert.equal(await imported.locator('.md').innerText(),'A saved reply')
+  assert.equal(await imported.locator('.chat-item.active .chat-item-main').textContent(),'Private chat')
+  assert.equal(await imported.locator('.share').count(),0)
+  await oldChat.close()
   console.log('Concurrent writes and deletion')
   const c=await browser.newContext({reducedMotion:'reduce'})
   const a=await open(c)

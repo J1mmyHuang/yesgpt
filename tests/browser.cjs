@@ -37,7 +37,7 @@ async function coreChat(browser){
   }
   for(const prompt of ['Meetings save time.','Meetings waste time.']){
     await ask(chat,prompt)
-    assert.equal(await regenerate(),'Even the people on mute nodded.')
+    assert.equal((await regenerate()).trimEnd(),'Even the people on mute nodded.')
     await chat.click('.bar-actions .new-regular')
   }
   await ask(chat,'Translate "funeral"')

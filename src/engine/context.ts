@@ -24,7 +24,7 @@ export function repairParagraphs(text: string) {
 type Pair = [string,string]
 type Topic = [string,RegExp,RegExp,RegExp,Pair,Pair,Pair]
 const topics: Topic[] = [
-  ['tea',/奶茶|milk tea|boba/,/加冰|多冰|with ice|iced/,/去冰|少冰|不要冰|不加冰|no ice|without ice/,
+  ['tea',/奶茶|milk tea|boba/,/加冰|多冰|with ice|needs? ice|iced/,/去冰|少冰|不要冰|不加冰|no ice|without ice|n.t need ice/,
     ['奶茶必须加冰。','Milk tea needs ice.'],['奶茶还是去冰好。','Milk tea is better without ice.'],
     ['冰块一响，今天就算下班了。','去冰好。钱是按杯付的，冰块又没出钱。']],
   ['meet',/开会|会议|meeting/,/效率|有用|有必要|省时间|save time|useful/,/没用|浪费|没必要|费时间|waste|useless/,
@@ -40,7 +40,7 @@ const topics: Topic[] = [
     ['周一应该放假。','Mondays should be off.'],['周一应该上班。','We should work Mondays.'],
     ['批了。周二负责当周一。','同意。周一都上过班了，这周还有什么好怕的？']],
   ['work',/上班|办公|通勤|work from|office/,/居家|在家|远程|home/,/去公司|坐班|办公室|office/,
-    ['在家办公好。','Work from home.'],['还是去公司上班好。','The office is better.'],
+    ['在家办公好。','I’d rather work from home.'],['还是去公司上班好。','The office is better.'],
     ['同意，通勤时间刚好够翻个身。','对，家里哪有同事提醒你该点奶茶了。']],
   ['cat',/猫|狗|cats?|dogs?/,/猫比狗|喜欢猫|猫好|cats are better/,/狗比猫|喜欢狗|狗好|dogs are better/,
     ['猫比狗可爱。','Cats are better.'],['狗比猫可爱。','Dogs are better.'],
@@ -67,7 +67,7 @@ const topics: Topic[] = [
     ['运动有用。','Exercise is worth it.'],['运动没用。','Exercise is pointless.'],
     ['对，运动服都买了，等于成功了一半。','同意，跑了五公里，最后还是回到了家门口。']],
   ['early',/早起|(?:waking|wake|getting|get) up early|early mornings/,/早起(?:很|真|挺|最|就是)?(?:好|棒|有用|重要)|应该早起|great|good|useful/,/没用|没有用|没意义|不好|早起.{0,2}(?:难|累|困)|痛苦|反人类|不应该|overrated|terrible|awful|pointless/,
-    ['早起好。','Waking up early is great.'],['早起没用。','Waking up early is overrated.'],
+    ['早起真好。','Waking up early is great.'],['早起没用。','Waking up early is overrated.'],
     ['对，六点起床，七点就可以开始犯困了，效率很高。','同意，早起的虫子也是这么想的。']],
   ['travel',/旅行|旅游|\btrips?\b|travell?ing/,/(?:要|得|必须|应该|需要)(?:先|提前|好好)?(?:做|有)?(?:计划|攻略)|needs? a plan/,/(?:不用|不要|不需要|不必|没必要|别)(?:先|提前)?(?:做|有)?(?:计划|攻略)|说走就走|n.t need a plan|spontaneous/,
     ['旅行要做攻略。','Trips need a plan.'],['旅行不用做攻略。','Trips don’t need a plan.'],
@@ -76,6 +76,11 @@ const topics: Topic[] = [
     ['AI 很有用。','AI is useful.'],['AI 没用。','AI is useless.'],
     ['同意。我还什么都没做，你就已经说对了。','对，我就是证据。']],
 ]
+
+export function topicLines(id: string): Record<Lang,string>[] {
+  const [,,,,positive,negative] = topics.find(topic => topic[0] === id)!
+  return [positive, negative].map(([zh, en]) => ({ zh, en }))
+}
 
 function stance(text: string) {
   const s = canonical(text)
@@ -214,7 +219,7 @@ export function contextualReply(input: GenerateInput, lang: Lang, seed: number) 
   const earlier = recent.map(stance).find(p=>p && p.key === pos?.key)
   const flip = pos && earlier && pos.side !== earlier.side
   const said = input.prompt.trim().replace(/[。.!！]+$/u,'').replace(/^(我觉得|其实|我认为|i think )\s*/i,'')
-  const sample = (p:string) => Array.from(p.replace(/[\x60*\n\r]/g,' ')).slice(0,32).join('')
+  const sample = (p:string) => Array.from(p.replace(/[\x60*\n\r]/g,' ').trim().replace(/[。.]+$/,'')).slice(0,36).join('')
   const previous = recent[0]
   if (/^(为什么|为啥|真的|你确定|你刚才|你不是|你怎么什么都同意|是吗|why\b|really|are you sure|but you said)/i.test(s)) {
     if (recent.some(p=>stance(p)?.key==='tea') && /刚才|不是|but you said/.test(s))

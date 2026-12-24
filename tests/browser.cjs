@@ -89,6 +89,49 @@ async function coreChat(browser){
   assert.ok(await chat.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
   await rules.close()
 }
+async function homeExamples(browser){
+  console.log('Home examples')
+  const c=await browser.newContext({locale:'zh-CN',viewport:{width:390,height:844},reducedMotion:'reduce'})
+  const p=await open(c)
+  const chips=p.locator('.chips .chip')
+  const read=()=>chips.evaluateAll(list=>list.map(el=>el.textContent.trim()+'|'+el.querySelector('path').getAttribute('d')))
+  await chips.first().waitFor()
+  let shown=await read()
+  const icons=new Map()
+  for(let i=0;i<12;i++){
+    assert.equal(shown.length,3)
+    assert.equal(new Set(shown.map(x=>x.split('|')[1])).size,3,'one icon per topic')
+    for(const [text,icon] of shown.map(x=>x.split('|'))){
+      assert.equal(icons.get(text)??icon,icon,'icon stays with its topic')
+      icons.set(text,icon)
+    }
+    // Typing, clearing and opening a dialog must not reshuffle the examples.
+    await p.fill('.composer textarea','草稿')
+    assert.equal(await chips.count(),0)
+    await p.fill('.composer textarea','')
+    assert.deepEqual(await read(),shown)
+    await p.click('.bar-actions .new-regular')
+    await p.waitForFunction(old=>document.querySelector('.chips .chip')?.textContent.trim()!==old,shown[0].split('|')[0])
+    const next=await read()
+    assert(!next.some(x=>shown.some(y=>y.split('|')[1]===x.split('|')[1])),'a new chat brings three new topics')
+    shown=next
+  }
+  assert(icons.size>6)
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+  const text=shown[1].split('|')[0]
+  await chips.nth(1).click()
+  await p.waitForSelector('.assistant:not(.live) .actions')
+  assert.deepEqual(await p.locator('.user-text').allTextContents(),[text])
+  assert.notEqual(await p.locator('.inline-suggestion span').innerText(),text)
+  await side(p)
+  await p.click('.settings')
+  await p.getByText('试试这些',{exact:true}).click()
+  const listed=await p.locator('dialog .row').allTextContents()
+  for(const example of icons.keys())assert(listed.includes(example),example)
+  await p.locator('dialog .row').filter({hasText:'香菜好吃。'}).click()
+  assert.equal(await p.inputValue('.composer textarea'),'香菜好吃。')
+  await c.close()
+}
 async function test(){
  const engine=process.argv[2]??'chrome'
  assert.ok(['chrome','firefox','webkit'].includes(engine),engine)
@@ -98,6 +141,7 @@ async function test(){
  try{
   console.log('Testing',engine,browser.version())
   await coreChat(browser)
+  await homeExamples(browser)
   if(engine!=='chrome'){
     if(engine==='webkit')await require('./mobile.cjs')(browser,url)
     assert.deepEqual(errors,[])

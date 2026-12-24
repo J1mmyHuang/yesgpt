@@ -9,7 +9,8 @@ import { Mark } from './Mark'
 import type { ReactNode } from 'react'
 import { generateReply, thumbsDownMessage } from './engine/generate'
 import { counterFor } from './engine/context'
-import { MODELS, STARTERS, findModel } from './engine/library'
+import { MODELS, findModel } from './engine/library'
+import { IDEAS, drawIdeas } from './engine/ideas'
 import { Markdown } from './markdown'
 import { Card } from './Card'
 import { getSnapshot, subscribe, persist, clearSaved, loadModel, loadTheme, pref, save, uid } from './storage'
@@ -152,6 +153,7 @@ export default function App(){
   const [live,setLive]=useState<Run>()
   const [away,setAway]=useState(false)
   const [announce,setAnnounce]=useState('')
+  const [ideas,setIdeas]=useState(()=>drawIdeas())
   const run=useRef<Run|undefined>(undefined)
   const input=useRef<HTMLTextAreaElement>(null)
   const thread=useRef<HTMLDivElement>(null)
@@ -352,6 +354,8 @@ export default function App(){
     return ()=>observer.disconnect()
   },[id,draft.text,home,ready,small,model,fast,lang,wideEditor])
   useLayoutEffect(()=>{setWideEditor(false)},[id])
+  // Opening the page or a new chat brings new examples. They hold still otherwise.
+  useLayoutEffect(()=>setIdeas(previous=>drawIdeas(previous)),[id])
   useLayoutEffect(()=>{if(!draft.text)setWideEditor(false)},[draft.text])
   useLayoutEffect(()=>{
     follow.current=true
@@ -877,10 +881,10 @@ export default function App(){
           <button type="button" className="send voice" data-tip={voice} aria-label={voice} onClick={()=>unavailable(voice)}><VoiceIcon/></button>}
         </form>
         {home&&!temporary&&!draft.text&&!isBusy&&<div className="chips">
-          {STARTERS.slice(0,3).map((item,i)=><button key={item.id} className="chip" onClick={()=>send(item[lang][0])}>
+          {ideas.map(({topic,icon,line})=><button key={topic} className="chip" onClick={()=>send(line[lang])}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
-              <path d={['M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5','M4 8h16m-5-5 5 5-5 5M20 16H4m5 5-5-5 5-5','M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14ZM18 3v5m-2.5-2.5h5'][i]}/>
-            </svg>{item[lang][0]}
+              <path d={icon}/>
+            </svg>{line[lang]}
           </button>)}
         </div>}
       </footer>
@@ -909,13 +913,14 @@ export default function App(){
         </div>
       </>}
       {panel==='ideas'&&<>
-        {STARTERS.map(item=><button className="row" key={item.id} onClick={()=>{
+        {IDEAS.flatMap(idea=>idea.sides).map(line=>line[lang]).map(line=><button className="row" key={line} onClick={()=>{
           const text=draft.text
-          const next=text.slice(0,draft.start)+item[lang][0]+text.slice(draft.end)
-          changeText(next,draft.start+item[lang][0].length)
+          const next=text.slice(0,draft.start)+line+text.slice(draft.end)
+          const caret=draft.start+line.length
+          changeText(next,caret)
           close()
-          requestAnimationFrame(()=>{input.current?.focus();input.current?.setSelectionRange(draft.start+item[lang][0].length,draft.start+item[lang][0].length)})
-        }}>{item[lang][0]}</button>)}
+          requestAnimationFrame(()=>{input.current?.focus();input.current?.setSelectionRange(caret,caret)})
+        }}>{line}</button>)}
         <button className="row" onClick={()=>setPanel('shortcuts')}>{names.shortcuts} · {mod} /</button>
       </>}
       {panel==='more'&&chosen&&<>

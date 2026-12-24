@@ -6,6 +6,7 @@ import { MODELS, STARTERS, oppositePrompt } from './library.ts'
 import { counterFor, repairParagraphs } from './context.ts'
 import { comfort } from './comfort.ts'
 import { generateReply } from './generate.ts'
+import { IDEAS, drawIdeas } from './ideas.ts'
 
 test('detects Chinese vs English', () => {
   assert.equal(detectLang('帮我写代码'), 'zh')
@@ -539,4 +540,71 @@ test('immediate help requests cannot imply a call has been placed', () => {
       assert.match(r.reply,/紧急服务|emergency services/,prompt)
     }
   }
+})
+
+test('every home example gets its own joke and flips to the other side', () => {
+  for (const topic of ['meet','rest','tea','coriander','cat','monday']) assert.ok(IDEAS.some(idea=>idea.topic===topic),topic)
+  const seen=new Set<string>()
+  for (const {topic,sides} of IDEAS) for (const lang of ['zh','en'] as const) {
+    const [yes,no]=sides.map(line=>line[lang])
+    assert.equal(counterFor(yes),no)
+    assert.equal(counterFor(no),yes)
+    for (const [prompt,other] of [[yes,no],[no,yes]]) {
+      const first=generateReply({prompt,turn:1,model:'yes-instant',locale:lang})
+      assert.equal(first.lang,lang,prompt)
+      assert.ok(!first.sensitive,prompt)
+      // A generic answer would quote the prompt or come from a shared pool.
+      assert.ok(!seen.has(first.reply),topic+': '+first.reply)
+      seen.add(first.reply)
+      for (const pool of [library.OPINION_REPLIES,library.TASK_REPLIES])
+        assert.ok(!pool[lang].some(line=>library.fill(line,prompt.replace(/[。.]$/,''))===first.reply),prompt)
+      const second=generateReply({prompt:other,turn:2,model:'yes-instant',previousPrompt:prompt,history:[prompt],lastReply:first.reply})
+      assert.notEqual(second.reply,generateReply({prompt:other,turn:1,model:'yes-instant'}).reply,prompt)
+    }
+  }
+})
+
+test('home examples show three different topics, each with its own icon', () => {
+  assert.equal(new Set(IDEAS.map(idea=>idea.icon)).size,IDEAS.length)
+  for (let i=0;i<300;i++) {
+    const shown=drawIdeas()
+    assert.equal(new Set(shown.map(idea=>idea.topic)).size,3)
+    for (const idea of shown) {
+      const source=IDEAS.find(item=>item.topic===idea.topic)!
+      assert.equal(idea.icon,source.icon)
+      assert.ok(source.sides.includes(idea.line))
+    }
+  }
+})
+
+test('a new set of home examples replaces all three topics', () => {
+  let shown=drawIdeas()
+  assert.equal(shown.length,3)
+  for (let i=0;i<300;i++) {
+    const next=drawIdeas(shown)
+    assert.ok(!next.some(idea=>shown.some(old=>old.topic===idea.topic)))
+    shown=next
+  }
+})
+
+test('every home example can come up in any position', () => {
+  const seen=[0,1,2].map(()=>new Set<string>())
+  for (let i=0;i<6000;i++) drawIdeas().forEach((idea,at)=>seen[at].add(idea.line.zh))
+  assert.ok(IDEAS.length>=10)
+  for (const lines of seen) assert.equal(lines.size,IDEAS.length*2)
+})
+
+test('flipping a home example quotes the first take in full', () => {
+  for (const {topic,sides} of IDEAS) for (const lang of ['zh','en'] as const) for (const at of [0,1]) {
+    if (['meet','rest','tea'].includes(topic)) continue // These have a callback of their own.
+    const before=sides[at][lang]
+    const reply=generateReply({prompt:sides[1-at][lang],turn:2,model:'yes-instant',history:[before]}).reply
+    const quote=before.replace(/[。.]$/,'')
+    assert.ok(reply.includes(lang==='zh'?`「${quote}」`:`“${quote}”`),reply)
+  }
+})
+
+test('milk tea without ice is never read as a vote for ice', () => {
+  assert.equal(counterFor('Milk tea needs ice'),'Milk tea is better without ice.')
+  for (const prompt of ['Milk tea doesn’t need ice',"Milk tea doesn't need ice"]) assert.equal(counterFor(prompt),'Milk tea needs ice.')
 })

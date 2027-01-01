@@ -86,6 +86,27 @@ YesGPT 是一款中英双语的聊天戏仿网页，专门拿 AI 的过度迎合
 
 ## 在终端里聊
 
+### 用 Homebrew 安装
+
+首次安装时把这个仓库加为 tap，然后安装并启动终端版。
+
+```sh
+brew tap j1mmyhuang/yesgpt https://github.com/J1mmyHuang/yesgpt.git
+brew install j1mmyhuang/yesgpt/yesgpt
+unlimited-tokens
+```
+
+输入 `yesgpt` 或 `unlimited-tokens` 都能打开同一个本地聊天程序。试试在聊天里输入 `/tokens` 查余额。
+
+想用别名安装？执行上面的 `brew tap` 后，改用以下两行。第一行只信任 YesGPT 这一个配方。旧版 Homebrew 如果没有 `brew trust` 命令，跳过第一行即可。
+
+```sh
+brew trust --formula j1mmyhuang/yesgpt/yesgpt
+brew install unlimited-tokens
+```
+
+### 从源码运行
+
 在项目根目录使用 Node.js 24 运行。终端版与网页版共用回复引擎，聊天记录只保留到本次进程退出。
 
 ```sh

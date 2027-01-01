@@ -86,6 +86,20 @@ Text after `/temp` opens as a temporary draft. You choose when to send it.
 
 ## Chat in the terminal
 
+### Homebrew
+
+Add this repository as a tap once, then install and run the terminal app.
+
+```sh
+brew tap j1mmyhuang/yesgpt https://github.com/J1mmyHuang/yesgpt.git
+brew install j1mmyhuang/yesgpt/unlimited-tokens
+unlimited-tokens
+```
+
+`yesgpt` and `unlimited-tokens` open the same local chat. Try `/tokens` to check your balance. You can also install the formula by its full name, `j1mmyhuang/yesgpt/yesgpt`.
+
+### From source
+
 Run from the project root with Node.js 24. The terminal shares the web app’s reply engine and keeps the conversation in memory until you exit.
 
 ```sh

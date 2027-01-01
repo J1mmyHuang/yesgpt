@@ -21,6 +21,7 @@
 <p align="center">
   <strong><a href="https://yesgpt.j1m.my/">打开网页</a></strong>
   · <a href="#play">玩法</a>
+  · <a href="#terminal">终端版</a>
   · <a href="#keys">快捷键</a>
   · <a href="#privacy">隐私</a>
   · <a href="#disclaimer">与我无关</a>
@@ -80,6 +81,29 @@ YesGPT 是一款中英双语的聊天戏仿网页，专门拿 AI 的过度迎合
 | `/new` · `/temp` | 新建普通 / 临时聊天 |
 
 `/temp` 后面的文字会带入临时聊天，等你亲自发送。
+
+<a id="terminal"></a>
+
+## 在终端里聊
+
+在项目根目录使用 Node.js 24 运行。终端版与网页版共用回复引擎，聊天记录只保留到本次进程退出。
+
+```sh
+node cli/yesgpt.mjs --lang zh
+node cli/yesgpt.mjs --pro --stats '开会能提高效率。'
+echo '开会浪费时间。' | node cli/yesgpt.mjs
+```
+
+直接运行进入交互模式。点一句示例，按 Enter 发送，再按 Tab 换个立场。用鼠标切换模式、发送消息或滚动历史。想用鼠标选择文字时，可加 `--no-mouse`。
+
+| 操作 | 按键 |
+| --- | --- |
+| 浏览命令与补全 | 输入 `/`，用 ↑ ↓ 选择，Tab 补全，Enter 执行 |
+| 历史消息与换行 | ↑ ↓ 翻找消息，Ctrl+J 换行 |
+| 跳过等待或停止回复 | Tab 跳过，Esc 停止 |
+| 新对话与退出 | Ctrl+N 新建，Ctrl+D 退出 |
+
+安装后，`yesgpt` 和 `unlimited-tokens` 共用同一入口。带问题或管道输入时只输出一条回复，省去模拟等待。`--stats` 将玩笑用的额度写入标准错误。`/lang` 切换界面语言，回复随输入语言变化。
 
 <a id="privacy"></a>
 
@@ -144,7 +168,7 @@ npm run dev
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm test` | 测试回复规则 |
+| `npm test` | 测试回复规则和终端版 |
 | `npm run build` | 类型检查并构建静态站点 |
 | `npm run preview` | 本地预览构建结果 |
 

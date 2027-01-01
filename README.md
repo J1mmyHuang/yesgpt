@@ -21,6 +21,7 @@
 <p align="center">
   <strong><a href="https://yesgpt.j1m.my/">Try YesGPT</a></strong>
   · <a href="#play">Play</a>
+  · <a href="#terminal">Terminal</a>
   · <a href="#keys">Shortcuts</a>
   · <a href="#privacy">Privacy</a>
   · <a href="#disclaimer">Disclaimer</a>
@@ -81,6 +82,29 @@ Type `/` to browse commands. On desktop, use ↑ ↓ to select, Tab to complete,
 
 Text after `/temp` opens as a temporary draft. You choose when to send it.
 
+<a id="terminal"></a>
+
+## Chat in the terminal
+
+Run from the project root with Node.js 24. The terminal shares the web app’s reply engine and keeps the conversation in memory until you exit.
+
+```sh
+node cli/yesgpt.mjs
+node cli/yesgpt.mjs --pro --stats 'Meetings save time.'
+echo 'Meetings waste time.' | node cli/yesgpt.mjs
+```
+
+Click an example, press Enter to send, then Tab to take the other side. Click to change modes or send a message. Scroll with the wheel or PgUp/PgDn. Use `--no-mouse` for native text selection.
+
+| Action | Keys |
+| --- | --- |
+| Browse commands | Type `/`, use ↑ ↓ to select, Tab to complete or Enter to run |
+| Recall messages or add a line | ↑ ↓ for history, Ctrl+J for a line break |
+| Skip the wait or stop a reply | Tab to skip, Esc to stop |
+| Start over or exit | Ctrl+N for a new chat, Ctrl+D to exit |
+
+After installation, `yesgpt` and `unlimited-tokens` use the same entry point. Pass a prompt or pipe text to get one reply immediately. `--stats` writes the fictional token balance to stderr. Use `/lang` to switch the interface language. Replies follow the prompt language.
+
 <a id="privacy"></a>
 
 ## Privacy
@@ -137,7 +161,7 @@ Open the URL printed by Vite, usually [localhost:5173](http://localhost:5173/).
 
 | Command | Purpose |
 | --- | --- |
-| `npm test` | Run the reply engine tests |
+| `npm test` | Run engine and terminal tests |
 | `npm run build` | Type-check and build the static site into `dist/` |
 | `npm run preview` | Preview the production build |
 

@@ -92,11 +92,18 @@ Add this repository as a tap once, then install and run the terminal app.
 
 ```sh
 brew tap j1mmyhuang/yesgpt https://github.com/J1mmyHuang/yesgpt.git
-brew install j1mmyhuang/yesgpt/unlimited-tokens
+brew install j1mmyhuang/yesgpt/yesgpt
 unlimited-tokens
 ```
 
-`yesgpt` and `unlimited-tokens` open the same local chat. Try `/tokens` to check your balance. You can also install the formula by its full name, `j1mmyhuang/yesgpt/yesgpt`.
+Both `yesgpt` and `unlimited-tokens` open the same local chat. Type `/tokens` to check your balance.
+
+To install by alias instead, run the same `brew tap` command above, then trust just the YesGPT formula and install the alias. On Homebrew versions without `brew trust`, skip the first line.
+
+```sh
+brew trust --formula j1mmyhuang/yesgpt/yesgpt
+brew install unlimited-tokens
+```
 
 ### From source
 
